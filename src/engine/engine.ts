@@ -504,11 +504,10 @@ function planItem(
   return { ...base, progressKey, ladderLen: ladder.length, step, stay, up, ...why, ...(parts ? { parts } : {}) };
 }
 
-/** `bells`: his own bells (Settings), for the heavier-bell offer (Nov 23). */
-export function planSession(data: AppData, state: EngineState, bells: number[] = DEFAULT_BELLS): PlannedSession {
-  const { plan } = data;
+/** `bells`: his own bells (Settings), for the heavier-bell offer (Nov 23). `day`: another day of the same
+ *  week in place of the rotation's, for a rest day James adds (Nov 28). */
+export function planSession(data: AppData, state: EngineState, bells: number[] = DEFAULT_BELLS, day: DayKey = dayAt(data.plan, state.pointer)): PlannedSession {
   const ctx = weekContext(data, state);
-  const day = dayAt(plan, state.pointer);
   const d = ctx.phase.days[day];
   const items: PlannedItem[] = [];
   const add = (list: Item[], section: Section) => {
@@ -633,6 +632,9 @@ export interface SessionLog {
   effort?: number;
   pain?: boolean;
   walk?: boolean;
+  /** A rest day James added in place of the day's workout (Nov 28): the rotation stayed put, so that
+   *  workout moved to the next day. */
+  addedRest?: boolean;
   kbReps: number;
 }
 

@@ -96,6 +96,18 @@ describe('rotation pointer', () => {
     expect(r.log.status).toBe('skipped');
     expect(r.state.pointer).toEqual({ cycle: 0, slot: 1 });
   });
+
+  it('a rest day in place of a workout is that week\'s rest day, at the same place in the rotation (James, Nov 28)', () => {
+    const st = at(3, 'A');
+    const rest = planSession(data, st, undefined, 'REST');
+    const usual = planSession(data, at(3, 'REST'));
+    expect(rest.day).toBe('REST');
+    expect(rest.title).toBe(usual.title);
+    expect(rest.warmup).toBeUndefined(); // walking days have no warm-up
+    expect(rest.evening).toEqual(usual.evening);
+    expect([rest.slot, rest.week]).toEqual([st.pointer.slot, 3]); // Day A is still next
+    expect(planSession(data, st).day).toBe('A');
+  });
 });
 
 describe('levels and routines (James, Nov 20)', () => {

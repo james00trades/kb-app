@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { isItemComplete, nextRoutine, type PlannedSession, type RoutinePlan } from '../engine/engine';
 import { dayKept } from '../engine/streak';
 import {
-  backOneDay, backupDue, bodyDue, bodySheet, currentStreak, data, draft, lookAtWorkout, meta, openDay, passToday, routinePicker, setPart, startWorkout, tab,
+  backOneDay, backupDue, bodyDue, bodySheet, currentStreak, data, draft, lookAtWorkout, makeRestDay, meta, openDay, passToday, restInstead, routinePicker, setPart, startWorkout, tab,
   today, week, workoutOpen, type DayPlan,
 } from '../lib/store';
 import { intervalSpec, startTimer } from '../lib/timer';
@@ -30,6 +30,7 @@ const openTo = (i: number | null) => {
 function Home() {
   const days = week.value;
   const s = today.value;
+  const planned = data.plan.rotation[s.slot];
   let prevWeek = days[0].session.week;
   let prevPhase = days[0].session.phaseId;
 
@@ -74,8 +75,27 @@ function Home() {
         })}
       </section>
 
-      {!draft.value && (
+      {!draft.value && restInstead.value && !days[0].log && (
         <div class="nudge-row">
+          <button class="link-btn" onClick={() => void makeRestDay(false)}>
+            Back to Day {planned}
+          </button>
+        </div>
+      )}
+      {!draft.value && !restInstead.value && (
+        <div class="nudge-row">
+          {/* An extra rest day keeps the streak and moves the workout to tomorrow (James, Nov 28) */}
+          {!days[0].log && s.day !== 'REST' && (
+            <button
+              class="link-btn"
+              onClick={() => {
+                if (confirm(`Make today a rest day? Walk if you can, then mark it done to keep your streak. Day ${s.day} moves to tomorrow.`))
+                  void makeRestDay(true);
+              }}
+            >
+              Rest day instead
+            </button>
+          )}
           {!days[0].log && (
             <button
               class="link-btn"
@@ -432,7 +452,9 @@ function RestPart({ n, day, live }: { n: number; day: DayPlan; live: boolean }) 
 
 function RestDone({ s }: { s: PlannedSession }) {
   const [walk, setWalk] = useState(false);
-  const next = data.plan.rotation[(s.slot + 1) % data.plan.rotation.length];
+  const rot = data.plan.rotation;
+  // A rest day he added (Nov 28) comes before the day it replaced
+  const next = rot[s.slot] === 'REST' ? rot[(s.slot + 1) % rot.length] : rot[s.slot];
   return (
     <div class="rest-actions">
       <button class={`choice ${walk ? 'selected' : ''}`} onClick={() => setWalk(!walk)}>

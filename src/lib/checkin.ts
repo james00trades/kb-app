@@ -192,6 +192,7 @@ function sessionLine(s: SessionLog, daily?: Daily): string {
     parts.push(`${s.kbReps} kettlebell reps`);
     parts.push(s.pain ? 'JOINT PAIN reported' : 'no joint pain');
   }
+  if (s.addedRest) parts.push('extra rest day, taken in place of the next workout (moved to the next day)');
   if (s.status === 'rest') parts.push(s.walk ? 'walked' : 'no walk logged');
   else parts.push(`warm-up ${daily?.warmup || daily?.morning ? 'done' : 'not done'}`); // walking days have none (Nov 14)
   parts.push(`evening holds ${daily?.evening ? 'done' : 'not done'}`);

@@ -2,7 +2,7 @@
 import { computed, signal } from '@preact/signals';
 import { loadData, type AppData } from '../engine/data';
 import {
-  back, finishSession, initialState, localDate, migrateState, no35, passDay, planSession, startDraft, startRoutine, upcoming, withLatestEvening,
+  back, dayAt, finishSession, initialState, localDate, migrateState, no35, passDay, planSession, startDraft, startRoutine, upcoming, withLatestEvening,
   type DraftItem, type EngineState, type PlannedSession, type SessionDraft, type SessionLog,
 } from '../engine/engine';
 import { addDays, heatReached, seededFix, seedApplies, streak, type StreakFix } from '../engine/streak';
@@ -111,7 +111,16 @@ export function refreshDate() {
 
 const planData = (): AppData => ({ ...data, plan: { ...data.plan, defaultRest: settings.value.defaultRest } });
 
-export const today = computed<PlannedSession>(() => planSession(planData(), engine.value, settings.value.bells));
+/** The day James made a rest day (Nov 28: "I need the ability to make a day an active rest day"). */
+export const restDay = signal<string | null>(null);
+
+/** Today is a workout day he made a rest day, not logged yet: today shows that week's rest day, and the
+ *  workout waits for tomorrow. */
+export const restInstead = computed(() => restDay.value === todayStr.value && dayAt(data.plan, engine.value.pointer) !== 'REST');
+
+export const today = computed<PlannedSession>(() =>
+  planSession(planData(), engine.value, settings.value.bells, restInstead.value ? 'REST' : undefined),
+);
 
 export interface DayPlan {
   date: string;
@@ -124,7 +133,11 @@ export interface DayPlan {
  * next session falls on tomorrow). */
 export const week = computed<DayPlan[]>(() => {
   const log = sessions.value.find((s) => s.date === todayStr.value && s.status !== 'skipped');
-  const days: DayPlan[] = log ? [{ date: todayStr.value, session: withLatestEvening(data, log.session), log }] : [];
+  const days: DayPlan[] = log
+    ? [{ date: todayStr.value, session: withLatestEvening(data, log.session), log }]
+    : restInstead.value
+      ? [{ date: todayStr.value, session: today.value }]
+      : [];
   for (const session of upcoming(planData(), engine.value, 7 - days.length, settings.value.bells)) {
     days.push({ date: addDays(todayStr.value, days.length), session });
   }
@@ -194,6 +207,7 @@ export async function init() {
       getKV<boolean>('routineChosen'),
       getKV<boolean>(NO_35_KEY),
     ]);
+    restDay.value = (await getKV<string | null>('restDay')) ?? null;
     // Once (Nov 24): James has no 35 lb bell, so a 35 in the logs, progress or a workout in progress was
     // his 30 (no35). Not on a phone whose own bells include a 35.
     if (!fixed35) {
@@ -306,11 +320,21 @@ export async function finishWorkout(effort: number, pain: boolean) {
 
 export async function passToday(kind: 'rest' | 'skipped', walk?: boolean) {
   const before = currentStreak.value.current;
+  // A rest day he added keeps the rotation where it is: the workout moves to tomorrow (Nov 28)
+  const added = kind === 'rest' && restInstead.value;
   const r = passDay(data.plan, engine.value, today.value, kind, uid(), Date.now(), walk);
-  await db.sessions.put(r.log);
-  sessions.value = [r.log, ...sessions.value];
-  await saveEngine(r.state);
+  const log = added ? { ...r.log, addedRest: true } : r.log;
+  await db.sessions.put(log);
+  sessions.value = [log, ...sessions.value];
+  if (added) await makeRestDay(false);
+  else await saveEngine(r.state);
   noteLevelUp(before);
+}
+
+/** Make today a rest day, or undo that (Nov 28). Logged only once the walk is marked done. */
+export async function makeRestDay(on: boolean) {
+  restDay.value = on ? todayStr.value : null;
+  await putKV('restDay', restDay.value);
 }
 
 /** Start a routine now: its Week 1, Day A is the next workout (James, Nov 20). */
