@@ -966,6 +966,27 @@ p {
   flex-direction: column;
   gap: 8px;
 }
+/* Open today, with a smaller Active rest day button on the same line (Nov 28) */
+.up-next-buttons {
+  display: flex;
+  gap: 8px;
+}
+.up-next-buttons .big-btn {
+  flex: 1;
+  width: auto;
+}
+.side-btn {
+  flex: none;
+  max-width: 40%;
+  min-height: 60px;
+  border-radius: 14px;
+  padding: 6px 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
 .day-row.tappable {
   grid-template-columns: 40px 34px minmax(0, 1fr) 18px;
   width: 100%;

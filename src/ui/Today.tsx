@@ -30,7 +30,6 @@ const openTo = (i: number | null) => {
 function Home() {
   const days = week.value;
   const s = today.value;
-  const planned = data.plan.rotation[s.slot];
   let prevWeek = days[0].session.week;
   let prevPhase = days[0].session.phaseId;
 
@@ -75,27 +74,8 @@ function Home() {
         })}
       </section>
 
-      {!draft.value && restInstead.value && !days[0].log && (
-        <div class="nudge-row">
-          <button class="link-btn" onClick={() => void makeRestDay(false)}>
-            Back to Day {planned}
-          </button>
-        </div>
-      )}
       {!draft.value && !restInstead.value && (
         <div class="nudge-row">
-          {/* An extra rest day keeps the streak and moves the workout to tomorrow (James, Nov 28) */}
-          {!days[0].log && s.day !== 'REST' && (
-            <button
-              class="link-btn"
-              onClick={() => {
-                if (confirm(`Make today a rest day? Walk if you can, then mark it done to keep your streak. Day ${s.day} moves to tomorrow.`))
-                  void makeRestDay(true);
-              }}
-            >
-              Rest day instead
-            </button>
-          )}
           {!days[0].log && (
             <button
               class="link-btn"
@@ -189,12 +169,40 @@ function TodayRow({ day }: { day: DayPlan }) {
             <Icon name="play" /> Resume workout
           </button>
         ) : (
-          <button class="big-btn primary" onClick={() => openTo(0)}>
-            {all ? 'See today' : 'Open today'} <Icon name="next" />
-          </button>
+          <div class="up-next-buttons">
+            <button class="big-btn primary" onClick={() => openTo(0)}>
+              {all ? 'See today' : 'Open today'} <Icon name="next" />
+            </button>
+            <RestDayButton day={day} />
+          </div>
         )}
       </div>
     </div>
+  );
+}
+
+/** Make today an active rest day, or undo it, beside Open today (James, Nov 28: "a smaller button that
+ *  shares the same line as Open Today"). The rest day keeps the streak; the workout moves to tomorrow. */
+function RestDayButton({ day }: { day: DayPlan }) {
+  if (day.log) return null;
+  const s = day.session;
+  if (restInstead.value)
+    return (
+      <button class="side-btn" onClick={() => void makeRestDay(false)}>
+        Back to Day {data.plan.rotation[s.slot]}
+      </button>
+    );
+  if (s.day === 'REST') return null;
+  return (
+    <button
+      class="side-btn"
+      onClick={() => {
+        if (confirm(`Make today an active rest day? Walk if you can, then mark it done to keep your streak. Day ${s.day} moves to tomorrow.`))
+          void makeRestDay(true);
+      }}
+    >
+      Active rest day
+    </button>
   );
 }
 
