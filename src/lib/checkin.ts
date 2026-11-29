@@ -186,7 +186,8 @@ function moveText(it: SessionLog['items'][number]): { name: string; text: string
 
 function sessionLine(s: SessionLog, daily?: Daily): string {
   const parts = [`${s.date}`, s.session.day === 'REST' ? 'Rest day' : `Day ${s.session.day} (${s.session.title})`, STATUS_WORD[s.status]];
-  if (trained(s)) {
+  if (s.loggedLater) parts.push('marked done afterwards, no numbers entered');
+  else if (trained(s)) {
     parts.push(`effort ${s.effort ?? '?'}/10`);
     parts.push(`${Math.round((s.endedAt - s.startedAt) / 60000)} min`);
     parts.push(`${s.kbReps} kettlebell reps`);

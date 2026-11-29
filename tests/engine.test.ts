@@ -3,7 +3,7 @@ import { loadData } from '../src/engine/data';
 import { Bell, heft, isPair, pairOf, pairsFrom } from '../src/engine/schema';
 import {
   addSet, advance, back, chosen, completeNext, completeSetAt, dropExtra, evenSplit, finishSession, firstRoutine, initialState, isItemComplete, kbReps,
-  lastAndBest, migrateState, moveTime, no35, pickBell, nextRoutine, passDay, PLAN_VERSION, planSession, repsDone, restAfter, restKey, routineAt, setChoice, splitSets, stampTimes,
+  lastAndBest, markDone, migrateState, moveTime, no35, pickBell, nextRoutine, passDay, PLAN_VERSION, planSession, repsDone, restAfter, restKey, routineAt, setChoice, splitSets, stampTimes,
   startDraft, startRoutine, timesFor, undoSet, upcoming, withLatestEvening, workOf,
   type DraftItem, type EngineState, type PlannedSession, type SessionDraft,
 } from '../src/engine/engine';
@@ -107,6 +107,15 @@ describe('rotation pointer', () => {
     expect(rest.evening).toEqual(usual.evening);
     expect([rest.slot, rest.week]).toEqual([st.pointer.slot, 3]); // Day A is still next
     expect(planSession(data, st).day).toBe('A');
+  });
+
+  it('a workout marked done afterwards is done, with no numbers, and the rotation moves on (James, Nov 29)', () => {
+    const st = { ...at(3, 'A'), hold: { week: 2, since: '2026-11-20' } };
+    const r = markDone(plan, st, planSession(data, st), 'id', '2026-11-28', NOW);
+    expect([r.log.status, r.log.date, r.log.items.length, r.log.loggedLater]).toEqual(['done', '2026-11-28', 0, true]);
+    expect(r.state.pointer).toEqual(advance(plan, st.pointer));
+    expect(r.state.hold).toEqual(st.hold); // nothing else changes
+    expect(r.state.progress).toBe(st.progress);
   });
 });
 

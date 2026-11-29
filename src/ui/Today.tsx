@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { isItemComplete, nextRoutine, type PlannedSession, type RoutinePlan } from '../engine/engine';
 import { dayKept } from '../engine/streak';
 import {
-  backOneDay, backupDue, bodyDue, bodySheet, currentStreak, data, draft, lookAtWorkout, makeRestDay, meta, openDay, passToday, restInstead, routinePicker, setPart, startWorkout, tab,
+  backOneDay, backupDue, bodyDue, bodySheet, currentStreak, data, draft, lookAtWorkout, makeRestDay, markYesterdayDone, meta, openDay, passToday, restDay, restInstead, routinePicker, setPart, startWorkout, tab, todayStr, yesterday,
   today, week, workoutOpen, type DayPlan,
 } from '../lib/store';
 import { intervalSpec, startTimer } from '../lib/timer';
@@ -15,7 +15,7 @@ import { Workout } from './Workout';
 export function Today() {
   if (draft.value && workoutOpen.value) return <Workout />;
   const i = openDay.value;
-  const day = i === null ? undefined : week.value[i];
+  const day = i === null ? undefined : i === -1 ? yesterday.value : week.value[i];
   if (i !== null && day) return <DayScreen day={day} index={i} />;
   return <Home />;
 }
@@ -54,6 +54,8 @@ function Home() {
 
       <h3 class="section-title">Next 7 days</h3>
       <section class="card week">
+        {/* Yesterday, to pull up and fix (Nov 29) */}
+        <DayRow day={yesterday.value} index={-1} done={dayKept(yesterday.value.parts)} />
         {days.map((d, i) => {
           const ns = d.session;
           const newPhase = ns.phaseId !== prevPhase;
@@ -206,13 +208,13 @@ function RestDayButton({ day }: { day: DayPlan }) {
   );
 }
 
-function DayRow({ day, index }: { day: DayPlan; index: number }) {
+function DayRow({ day, index, done }: { day: DayPlan; index: number; done?: boolean }) {
   const s = day.session;
   const [y, m, d] = day.date.split('-').map(Number);
   return (
     <button class="day-row tappable" onClick={() => openTo(index)}>
       <When top={new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short' })} num={String(d)} />
-      <Badge day={s.day} />
+      <Badge day={s.day} done={done} />
       <div class="day-info">
         <div class="day-title">{s.title}</div>
         <div class="day-moves">{summary(s)}</div>
@@ -262,8 +264,10 @@ function longDate(date: string): string {
 function DayScreen({ day, index }: { day: DayPlan; index: number }) {
   const s = day.session;
   const rest = s.day === 'REST';
-  const live = index === 0; // only today can be started; other days are a look ahead
-  const p = live ? currentStreak.value.today : { rest, warmup: false, main: false, evening: false };
+  const live = index === 0; // only today can be started; later days are a look ahead
+  const past = index === -1 ? yesterday.value : undefined; // yesterday can be marked done (Nov 29)
+  const fix = !!past?.editable;
+  const p = live ? currentStreak.value.today : past ? past.parts : { rest, warmup: false, main: false, evening: false };
   return (
     <div class="screen">
       <header class="workout-head">
@@ -273,22 +277,29 @@ function DayScreen({ day, index }: { day: DayPlan; index: number }) {
         </button>
         <div class="workout-head-text">
           <div class="eyebrow">
-            {live ? 'Today' : longDate(day.date)} · Week {s.week}
+            {live ? 'Today' : past ? 'Yesterday' : longDate(day.date)} · Week {s.week}
           </div>
           <div class="workout-title">{rest ? s.title : `Day ${s.day} · ${s.title}`}</div>
         </div>
       </header>
 
-      {!live && <div class="note">A look ahead. You can start these on {longDate(day.date)}.</div>}
+      {!live && !past && <div class="note">A look ahead. You can start these on {longDate(day.date)}.</div>}
+      {past && (
+        <div class="note">
+          {fix ? 'Mark what you did yesterday.' : "Today has started, so yesterday can't be changed."}
+        </div>
+      )}
 
       {s.warmup && (
-        <RoutinePart n={1} r={s.warmup} kind="warmup" done={p.warmup} live={live} />
+        <RoutinePart n={1} r={s.warmup} kind="warmup" done={p.warmup} live={live} fix={fix} date={day.date} />
       )}
-      {rest ? <RestPart n={1} day={day} live={live} /> : <WorkoutPart n={2} day={day} live={live} />}
-      {s.evening && <RoutinePart n={rest ? 2 : 3} r={s.evening} kind="evening" done={p.evening} live={live} />}
+      {rest ? <RestPart n={1} day={day} live={live} fix={fix} /> : <WorkoutPart n={2} day={day} live={live} fix={fix} />}
+      {s.evening && <RoutinePart n={rest ? 2 : 3} r={s.evening} kind="evening" done={p.evening} live={live} fix={fix} date={day.date} />}
 
-      {live && dayKept(p) && (
-        <div class="note good">{rest ? 'Walk day' : 'Warm-up and workout'} done. Today counts toward your streak.</div>
+      {(live || past) && dayKept(p) && (
+        <div class="note good">
+          {rest ? 'Walk day' : 'Warm-up and workout'} done. {live ? 'Today' : 'Yesterday'} counts toward your streak.
+        </div>
       )}
 
       {!rest && s.finalWeekOfPhase && s.checks && (
@@ -324,8 +335,8 @@ function PartCard(props: { n: number; title: string; meta: string; done: boolean
 const START_LABEL = { warmup: 'Start warm-up', morning: 'Start wake-up', evening: 'Start holds' } as const;
 
 /** A guided timer part: the warm-up, the rest-day wake-up, or the evening holds. */
-function RoutinePart(props: { n: number; r: RoutinePlan; kind: 'warmup' | 'morning' | 'evening'; done: boolean; live: boolean }) {
-  const { r, kind, done, live } = props;
+function RoutinePart(props: { n: number; r: RoutinePlan; kind: 'warmup' | 'morning' | 'evening'; done: boolean; live: boolean; fix?: boolean; date?: string }) {
+  const { r, kind, done, live, fix, date } = props;
   const [weighFirst, setWeighFirst] = useState(false);
   const start = () => startTimer(intervalSpec(r.title, r.stations, r.transition, () => void setPart(kind, true), kind === 'warmup'));
   // Part 1 of the day with no weigh-in yet: ask first (James, Nov 9)
@@ -349,8 +360,13 @@ function RoutinePart(props: { n: number; r: RoutinePlan; kind: 'warmup' | 'morni
           </button>
         </>
       )}
-      {live && done && (
-        <button class="link-btn" onClick={() => void setPart(kind, false)}>
+      {fix && !done && (
+        <button class="big-btn" onClick={() => void setPart(kind, true, date)}>
+          <Icon name="check" /> Mark done
+        </button>
+      )}
+      {(live || fix) && done && (
+        <button class="link-btn" onClick={() => void setPart(kind, false, live ? undefined : date)}>
           Done. Tap to undo.
         </button>
       )}
@@ -387,7 +403,7 @@ function RoutinePart(props: { n: number; r: RoutinePlan; kind: 'warmup' | 'morni
   );
 }
 
-function WorkoutPart({ n, day, live }: { n: number; day: DayPlan; live: boolean }) {
+function WorkoutPart({ n, day, live, fix }: { n: number; day: DayPlan; live: boolean; fix?: boolean }) {
   const s = day.session;
   const log = day.log;
   const d = draft.value;
@@ -399,8 +415,8 @@ function WorkoutPart({ n, day, live }: { n: number; day: DayPlan; live: boolean 
         {summary(s)}
         {breath && ` · then breathing: ${breath.pattern.name}`}
       </div>
-      {live && log && (log.status === 'done' ? (
-        <div class="good-text small">Done</div>
+      {(live || fix) && log && (log.status === 'done' ? (
+        <div class="good-text small">{log.loggedLater ? 'Done · marked afterwards' : 'Done'}</div>
       ) : (
         <div class="warn-text small">Ended early, so today doesn't count toward the streak.</div>
       ))}
@@ -414,6 +430,16 @@ function WorkoutPart({ n, day, live }: { n: number; day: DayPlan; live: boolean 
             {d.items.filter(isItemComplete).length} of {d.items.length} moves done
           </div>
         </>
+      )}
+      {fix && !log && (
+        <div class="up-next-buttons">
+          <button class="big-btn primary" onClick={() => void markYesterdayDone()}>
+            <Icon name="check" /> Mark done
+          </button>
+          <button class="side-btn" onClick={() => void makeRestDay(true, day.date)}>
+            Active rest day
+          </button>
+        </div>
       )}
       {live && !log && !d && (
         <button
@@ -429,13 +455,13 @@ function WorkoutPart({ n, day, live }: { n: number; day: DayPlan; live: boolean 
       {/* Look without starting it (James, Nov 24: "tapping in should be fine") */}
       {!(live && !log && d) && (
         <button
-          class={live && !log ? 'link-btn' : 'big-btn'}
+          class={(live || fix) && !log ? 'link-btn' : 'big-btn'}
           onClick={() =>
             lookAtWorkout(
               `${live ? 'Today' : longDate(day.date)} · Week ${s.week}`,
               s,
               log,
-              live ? undefined : `A look ahead. You can start it on ${longDate(day.date)}. The numbers can still change with what you do before then.`,
+              live || day.date < todayStr.value ? undefined : `A look ahead. You can start it on ${longDate(day.date)}. The numbers can still change with what you do before then.`,
             )
           }
         >
@@ -446,19 +472,24 @@ function WorkoutPart({ n, day, live }: { n: number; day: DayPlan; live: boolean 
   );
 }
 
-function RestPart({ n, day, live }: { n: number; day: DayPlan; live: boolean }) {
+function RestPart({ n, day, live, fix }: { n: number; day: DayPlan; live: boolean; fix?: boolean }) {
   const s = day.session;
   const log = day.log;
   return (
     <PartCard n={n} title="Walk" meta="Rest day" done={log?.status === 'rest'}>
       {s.notes && <div class="muted small">{s.notes}</div>}
-      {live && !log && <RestDone s={s} />}
-      {live && log && <div class="good-text small">{log.walk ? 'Done · walked' : 'Done'}</div>}
+      {(live || fix) && !log && <RestDone s={s} date={day.date} />}
+      {fix && !log && restDay.value === day.date && (
+        <button class="link-btn" onClick={() => void makeRestDay(false)}>
+          Back to Day {data.plan.rotation[s.slot]}
+        </button>
+      )}
+      {(live || fix) && log && <div class="good-text small">{log.walk ? 'Done · walked' : 'Done'}</div>}
     </PartCard>
   );
 }
 
-function RestDone({ s }: { s: PlannedSession }) {
+function RestDone({ s, date }: { s: PlannedSession; date: string }) {
   const [walk, setWalk] = useState(false);
   const rot = data.plan.rotation;
   // A rest day he added (Nov 28) comes before the day it replaced
@@ -468,7 +499,7 @@ function RestDone({ s }: { s: PlannedSession }) {
       <button class={`choice ${walk ? 'selected' : ''}`} onClick={() => setWalk(!walk)}>
         {walk ? '✓ ' : ''}Walked today
       </button>
-      <button class="big-btn primary" onClick={() => void passToday('rest', walk)}>
+      <button class="big-btn primary" onClick={() => void passToday('rest', walk, date)}>
         Done · next up Day {next}
       </button>
     </div>

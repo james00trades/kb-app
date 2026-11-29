@@ -635,6 +635,8 @@ export interface SessionLog {
   /** A rest day James added in place of the day's workout (Nov 28): the rotation stayed put, so that
    *  workout moved to the next day. */
   addedRest?: boolean;
+  /** Marked done afterwards from the day's screen (Nov 29), with no numbers. */
+  loggedLater?: boolean;
   kbReps: number;
 }
 
@@ -1000,6 +1002,15 @@ export function finishSession(
     trained: [...trained],
     // Everything else (the routine, the plan version) carries on as it was
     state: { ...state, pointer: advance(plan, state.pointer), hold, progress, bellPrefs, levels },
+  };
+}
+
+/** A workout James did but didn't log, marked done afterwards (Nov 29: "pull up a previous day and adjust
+ *  it"): done with no numbers, so nothing is learned from it, and the rotation moves on. */
+export function markDone(plan: PlanFile, state: EngineState, session: PlannedSession, id: string, date: string, now: number): { log: SessionLog; state: EngineState } {
+  return {
+    log: { id, date, startedAt: now, endedAt: now, status: 'done', session, items: [], loggedLater: true, kbReps: 0 },
+    state: { ...state, pointer: advance(plan, state.pointer) },
   };
 }
 

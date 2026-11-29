@@ -2,10 +2,10 @@
 import { computed, signal } from '@preact/signals';
 import { loadData, type AppData } from '../engine/data';
 import {
-  back, dayAt, finishSession, initialState, localDate, migrateState, no35, passDay, planSession, startDraft, startRoutine, upcoming, withLatestEvening,
+  back, dayAt, finishSession, initialState, localDate, markDone, migrateState, no35, passDay, planSession, startDraft, startRoutine, upcoming, withLatestEvening,
   type DraftItem, type EngineState, type PlannedSession, type SessionDraft, type SessionLog,
 } from '../engine/engine';
-import { addDays, heatReached, seededFix, seedApplies, streak, type StreakFix } from '../engine/streak';
+import { addDays, dayParts, heatReached, seededFix, seedApplies, streak, type DayParts, type StreakFix } from '../engine/streak';
 import { bodyDue as dueNow, weightSummary, weightTrend } from '../engine/body';
 import { db, getKV, putKV, type BodyEntry, type Daily, type PhotoMeta, type Pose } from './db';
 import { setAudioSession, setVoice } from './sound';
@@ -142,6 +142,27 @@ export const week = computed<DayPlan[]>(() => {
     days.push({ date: addDays(todayStr.value, days.length), session });
   }
   return days;
+});
+
+/** Yesterday, to pull up and fix (James, Nov 29: "give me the ability to pull up a previous day and adjust
+ *  it"). Not logged: the day the plan is still on (or that week's rest day if he'd made it an active rest
+ *  day), which can be marked done until today starts. A skipped day can't be changed. */
+export interface PastDay extends DayPlan {
+  editable: boolean;
+  parts: DayParts;
+}
+export const yesterday = computed<PastDay>(() => {
+  const date = addDays(todayStr.value, -1);
+  const logs = sessions.value.filter((s) => s.date === date);
+  const log = logs.find((s) => s.status !== 'skipped');
+  const skipped = logs.find((s) => s.status === 'skipped');
+  const rest = restDay.value === date && dayAt(data.plan, engine.value.pointer) !== 'REST';
+  const session = withLatestEvening(
+    data,
+    (log ?? skipped)?.session ?? planSession(planData(), engine.value, settings.value.bells, rest ? 'REST' : undefined),
+  );
+  const todayStarted = !!draft.value || sessions.value.some((s) => s.date === todayStr.value);
+  return { date, session, log, editable: !!log || (!skipped && !todayStarted), parts: dayParts(logs, daily.value[date], session.day === 'REST') };
 });
 
 export const weights = computed(() => weightTrend(Object.values(body.value)));
@@ -318,12 +339,14 @@ export async function finishWorkout(effort: number, pain: boolean) {
 
 // ---------- Rotation ----------
 
-export async function passToday(kind: 'rest' | 'skipped', walk?: boolean) {
+/** Log today (or yesterday, Nov 29) as a rest day or a skipped day. */
+export async function passToday(kind: 'rest' | 'skipped', walk?: boolean, date = todayStr.value) {
   const before = currentStreak.value.current;
-  // A rest day he added keeps the rotation where it is: the workout moves to tomorrow (Nov 28)
-  const added = kind === 'rest' && restInstead.value;
-  const r = passDay(data.plan, engine.value, today.value, kind, uid(), Date.now(), walk);
-  const log = added ? { ...r.log, addedRest: true } : r.log;
+  const session = date === todayStr.value ? today.value : yesterday.value.session;
+  // A rest day he added keeps the rotation where it is: the workout moves to the next day (Nov 28)
+  const added = kind === 'rest' && session.day === 'REST' && dayAt(data.plan, engine.value.pointer) !== 'REST';
+  const r = passDay(data.plan, engine.value, session, kind, uid(), Date.now(), walk);
+  const log = { ...r.log, date, ...(added ? { addedRest: true } : {}) };
   await db.sessions.put(log);
   sessions.value = [log, ...sessions.value];
   if (added) await makeRestDay(false);
@@ -331,9 +354,20 @@ export async function passToday(kind: 'rest' | 'skipped', walk?: boolean) {
   noteLevelUp(before);
 }
 
-/** Make today a rest day, or undo that (Nov 28). Logged only once the walk is marked done. */
-export async function makeRestDay(on: boolean) {
-  restDay.value = on ? todayStr.value : null;
+/** Yesterday's workout, done but not logged: mark it done (Nov 29). */
+export async function markYesterdayDone() {
+  const before = currentStreak.value.current;
+  const y = yesterday.value;
+  const r = markDone(data.plan, engine.value, y.session, uid(), y.date, Date.now());
+  await db.sessions.put(r.log);
+  sessions.value = [r.log, ...sessions.value];
+  await saveEngine(r.state);
+  noteLevelUp(before);
+}
+
+/** Make today (or yesterday) a rest day, or undo that (Nov 28). Logged only once the walk is marked done. */
+export async function makeRestDay(on: boolean, date = todayStr.value) {
+  restDay.value = on ? date : null;
   await putKV('restDay', restDay.value);
 }
 
@@ -351,9 +385,8 @@ export async function backOneDay() {
 // ---------- Extras, settings, library ----------
 
 /** Mark today's wake-up, warm-up or evening holds done (or undo it). */
-export async function setPart(kind: 'morning' | 'warmup' | 'evening', done: boolean) {
+export async function setPart(kind: 'morning' | 'warmup' | 'evening', done: boolean, date = localDate(Date.now())) {
   const before = currentStreak.value.current;
-  const date = localDate(Date.now());
   const row: Daily = { ...(daily.value[date] ?? { date }), [kind]: done ? Date.now() : undefined };
   daily.value = { ...daily.value, [date]: row };
   await db.daily.put(row);

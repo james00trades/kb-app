@@ -86,7 +86,9 @@ function Workouts() {
               </span>
               <span class="muted small">
                 {STATUS_TEXT[s.status]}
-                {s.status === 'done' || s.status === 'partial'
+                {s.loggedLater
+                  ? ' · marked afterwards'
+                  : s.status === 'done' || s.status === 'partial'
                   ? ` · ${fmtDuration(s.endedAt - s.startedAt)} · effort ${s.effort} · ${s.kbReps} KB reps`
                   : ''}
                 {s.status === 'rest' && s.walk ? ' · walked' : ''}
