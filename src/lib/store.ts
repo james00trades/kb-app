@@ -144,18 +144,17 @@ export const week = computed<DayPlan[]>(() => {
   return days;
 });
 
-/** Yesterday, to pull up and fix (James, Nov 29: "give me the ability to pull up a previous day and adjust
- *  it"). Not logged: the day the plan is still on (or that week's rest day if he'd made it an active rest
- *  day), which can be marked done until today starts. A skipped day can't be changed. */
+/** A past day, to pull up and log what he did (James, Nov 29: "If I missed logging a day, I only want to be
+ *  able to find that day, pull it up, and log what I did"; "ANY past day"). Not logged: the workout the plan
+ *  is on (or that week's rest day if he made it an active rest day). */
 export interface PastDay extends DayPlan {
+  logged: boolean;
   editable: boolean;
-  /** Its workout-or-rest choice can be undone and picked again (Nov 29): a rest day, or a workout marked
-   *  done afterwards (not one logged set by set), while today hasn't started. */
+  /** A rest day, or a workout marked done afterwards, can be undone and picked again. */
   undoable: boolean;
   parts: DayParts;
 }
-export const yesterday = computed<PastDay>(() => {
-  const date = addDays(todayStr.value, -1);
+export function pastDay(date: string): PastDay {
   const logs = sessions.value.filter((s) => s.date === date);
   const log = logs.find((s) => s.status !== 'skipped');
   const skipped = logs.find((s) => s.status === 'skipped');
@@ -164,16 +163,19 @@ export const yesterday = computed<PastDay>(() => {
     data,
     (log ?? skipped)?.session ?? planSession(planData(), engine.value, settings.value.bells, rest ? 'REST' : undefined),
   );
-  const todayStarted = !!draft.value || sessions.value.some((s) => s.date === todayStr.value);
   return {
     date,
     session,
     log,
-    editable: !!log || (!skipped && !todayStarted),
-    undoable: !!log && (log.status === 'rest' || !!log.loggedLater) && !todayStarted,
+    logged: logs.length > 0 || !!daily.value[date]?.warmup,
+    editable: !skipped || !!log,
+    undoable: !!log && (log.status === 'rest' || !!log.loggedLater),
     parts: dayParts(logs, daily.value[date], session.day === 'REST'),
   };
-});
+}
+
+/** How many past days the day list shows (yesterday, then 7 more a tap). */
+export const pastShown = signal(1);
 
 export const weights = computed(() => weightTrend(Object.values(body.value)));
 export const weightStats = computed(() => weightSummary(weights.value));
@@ -349,10 +351,10 @@ export async function finishWorkout(effort: number, pain: boolean) {
 
 // ---------- Rotation ----------
 
-/** Log today (or yesterday, Nov 29) as a rest day or a skipped day. */
+/** Log today (or a past day, Nov 29) as a rest day or a skipped day. */
 export async function passToday(kind: 'rest' | 'skipped', walk?: boolean, date = todayStr.value) {
   const before = currentStreak.value.current;
-  const session = date === todayStr.value ? today.value : yesterday.value.session;
+  const session = date === todayStr.value ? today.value : pastDay(date).session;
   // A rest day he added keeps the rotation where it is: the workout moves to the next day (Nov 28)
   const added = kind === 'rest' && session.day === 'REST' && dayAt(data.plan, engine.value.pointer) !== 'REST';
   const r = passDay(data.plan, engine.value, session, kind, uid(), Date.now(), walk);
@@ -364,10 +366,10 @@ export async function passToday(kind: 'rest' | 'skipped', walk?: boolean, date =
   noteLevelUp(before);
 }
 
-/** Yesterday's workout, done but not logged: mark it done (Nov 29). */
-export async function markYesterdayDone() {
+/** A past day's workout, done but not logged: mark it done (Nov 29). */
+export async function markPastDone(date: string) {
   const before = currentStreak.value.current;
-  const y = yesterday.value;
+  const y = pastDay(date);
   const r = markDone(data.plan, engine.value, y.session, uid(), y.date, Date.now());
   await db.sessions.put(r.log);
   sessions.value = [r.log, ...sessions.value];
@@ -375,10 +377,10 @@ export async function markYesterdayDone() {
   noteLevelUp(before);
 }
 
-/** Undo yesterday's workout-or-rest choice so it can be picked again (James, Nov 29: "select if I did the
+/** Undo a past day's workout-or-rest choice so it can be picked again (James, Nov 29: "select if I did the
  *  workout or substituted an active rest day"): the log goes, and the plan steps back if it had moved on. */
-export async function undoYesterday() {
-  const y = yesterday.value;
+export async function undoPast(date: string) {
+  const y = pastDay(date);
   const log = y.log;
   if (!log || !y.undoable) return;
   await db.sessions.delete(log.id);
@@ -386,7 +388,7 @@ export async function undoYesterday() {
   if (!log.addedRest) await saveEngine({ ...engine.value, pointer: back(data.plan, engine.value.pointer) });
 }
 
-/** Make today (or yesterday) a rest day, or undo that (Nov 28). Logged only once the walk is marked done. */
+/** Make today (or a past day) a rest day, or undo that (Nov 28). Logged only once the walk is marked done. */
 export async function makeRestDay(on: boolean, date = todayStr.value) {
   restDay.value = on ? date : null;
   await putKV('restDay', restDay.value);

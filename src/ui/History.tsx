@@ -47,7 +47,7 @@ function CopyStats() {
 function Workouts() {
   const [open, setOpen] = useState<SessionLog | null>(null);
   const week = engine.value.pointer.cycle + 1;
-  const all = sessions.value;
+  const all = [...sessions.value].sort((a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt); // a day logged later sits at its own date
   const workouts = (w: number) => all.filter((s) => s.session.week === w && (s.status === 'done' || s.status === 'partial'));
   const reps = (w: number) => workouts(w).reduce((sum, s) => sum + s.kbReps, 0);
   const thisReps = reps(week);

@@ -1,9 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { isItemComplete, nextRoutine, type PlannedSession, type RoutinePlan } from '../engine/engine';
-import { dayKept } from '../engine/streak';
+import { addDays, dayKept } from '../engine/streak';
 import {
-  backOneDay, backupDue, bodyDue, bodySheet, currentStreak, data, draft, lookAtWorkout, makeRestDay, markYesterdayDone, meta, openDay, undoYesterday, passToday, restDay, restInstead, routinePicker, setPart, startWorkout, tab, todayStr, yesterday,
+  backOneDay, backupDue, bodyDue, bodySheet, currentStreak, data, draft, lookAtWorkout, makeRestDay, markPastDone, meta, openDay, pastDay, pastShown, undoPast, passToday, restDay, restInstead, routinePicker, setPart, startWorkout, tab, todayStr, type PastDay,
   today, week, workoutOpen, type DayPlan,
 } from '../lib/store';
 import { intervalSpec, startTimer } from '../lib/timer';
@@ -15,7 +15,7 @@ import { Workout } from './Workout';
 export function Today() {
   if (draft.value && workoutOpen.value) return <Workout />;
   const i = openDay.value;
-  const day = i === null ? undefined : i === -1 ? yesterday.value : week.value[i];
+  const day = i === null ? undefined : i < 0 ? pastDay(addDays(todayStr.value, i)) : week.value[i];
   if (i !== null && day) return <DayScreen day={day} index={i} />;
   return <Home />;
 }
@@ -54,8 +54,13 @@ function Home() {
 
       <h3 class="section-title">Next 7 days</h3>
       <section class="card week">
-        {/* Yesterday, to pull up and fix (Nov 29) */}
-        <DayRow day={yesterday.value} index={-1} done={dayKept(yesterday.value.parts)} />
+        {/* Past days, to pull up and log (Nov 29) */}
+        <button class="link-btn small" onClick={() => (pastShown.value += 7)}>
+          Earlier days
+        </button>
+        {Array.from({ length: pastShown.value }, (_, k) => pastShown.value - k).map((n) => (
+          <PastRow key={n} day={pastDay(addDays(todayStr.value, -n))} index={-n} />
+        ))}
         {days.map((d, i) => {
           const ns = d.session;
           const newPhase = ns.phaseId !== prevPhase;
@@ -208,6 +213,25 @@ function RestDayButton({ day }: { day: DayPlan }) {
   );
 }
 
+/** A past day in the list: what was logged, or "Not logged" (Nov 29). */
+function PastRow({ day, index }: { day: PastDay; index: number }) {
+  const s = day.session;
+  const [y, m, d] = day.date.split('-').map(Number);
+  return (
+    <button class="day-row tappable" onClick={() => openTo(index)}>
+      <When top={new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short' })} num={String(d)} />
+      <Badge day={day.logged ? s.day : '–'} done={dayKept(day.parts)} />
+      <div class="day-info">
+        <div class="day-title">{day.logged ? s.title : 'Not logged'}</div>
+        {day.logged && <div class="day-moves">{summary(s)}</div>}
+      </div>
+      <span class="chev">
+        <Icon name="next" size={18} />
+      </span>
+    </button>
+  );
+}
+
 function DayRow({ day, index, done }: { day: DayPlan; index: number; done?: boolean }) {
   const s = day.session;
   const [y, m, d] = day.date.split('-').map(Number);
@@ -265,7 +289,7 @@ function DayScreen({ day, index }: { day: DayPlan; index: number }) {
   const s = day.session;
   const rest = s.day === 'REST';
   const live = index === 0; // only today can be started; later days are a look ahead
-  const past = index === -1 ? yesterday.value : undefined; // yesterday can be marked done (Nov 29)
+  const past = index < 0 ? pastDay(day.date) : undefined; // a past day can be logged (Nov 29)
   const fix = !!past?.editable;
   const p = live ? currentStreak.value.today : past ? past.parts : { rest, warmup: false, main: false, evening: false };
   return (
@@ -277,7 +301,7 @@ function DayScreen({ day, index }: { day: DayPlan; index: number }) {
         </button>
         <div class="workout-head-text">
           <div class="eyebrow">
-            {live ? 'Today' : past ? 'Yesterday' : longDate(day.date)} · Week {s.week}
+            {live ? 'Today' : index === -1 ? 'Yesterday' : longDate(day.date)} · Week {s.week}
           </div>
           <div class="workout-title">{rest ? s.title : `Day ${s.day} · ${s.title}`}</div>
         </div>
@@ -286,7 +310,7 @@ function DayScreen({ day, index }: { day: DayPlan; index: number }) {
       {!live && !past && <div class="note">A look ahead. You can start these on {longDate(day.date)}.</div>}
       {past && (
         <div class="note">
-          {fix ? 'Mark what you did yesterday.' : "Today has started, so yesterday can't be changed."}
+          {fix ? 'Log what you did.' : 'Skipped.'}
         </div>
       )}
 
@@ -418,7 +442,7 @@ function WorkoutPart({ n, day, live, fix }: { n: number; day: DayPlan; live: boo
       {(live || fix) && log && (log.status === 'done' ? (
         <>
           <div class="good-text small">{log.loggedLater ? 'Done · marked afterwards' : 'Done'}</div>
-          {fix && <UndoChoice />}
+          {fix && <UndoChoice date={day.date} />}
         </>
       ) : (
         <div class="warn-text small">Ended early, so today doesn't count toward the streak.</div>
@@ -436,7 +460,7 @@ function WorkoutPart({ n, day, live, fix }: { n: number; day: DayPlan; live: boo
       )}
       {fix && !log && (
         <div class="up-next-buttons">
-          <button class="big-btn primary" onClick={() => void markYesterdayDone()}>
+          <button class="big-btn primary" onClick={() => void markPastDone(day.date)}>
             <Icon name="check" /> Mark done
           </button>
           <button class="side-btn" onClick={() => void makeRestDay(true, day.date)}>
@@ -488,17 +512,17 @@ function RestPart({ n, day, live, fix }: { n: number; day: DayPlan; live: boolea
         </button>
       )}
       {(live || fix) && log && <div class="good-text small">{log.walk ? 'Done · walked' : 'Done'}</div>}
-      {fix && log && <UndoChoice />}
+      {fix && log && <UndoChoice date={day.date} />}
     </PartCard>
   );
 }
 
-/** Yesterday's workout or rest day, undone so the other can be picked (Nov 29). */
-function UndoChoice() {
-  if (!yesterday.value.undoable) return null;
+/** A past day's workout or rest day, undone so the other can be picked (Nov 29). */
+function UndoChoice({ date }: { date: string }) {
+  if (!pastDay(date).undoable) return null;
   return (
-    <button class="link-btn" onClick={() => void undoYesterday()}>
-      Undo, to pick workout or rest again
+    <button class="link-btn" onClick={() => void undoPast(date)}>
+      Undo
     </button>
   );
 }
