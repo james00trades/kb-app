@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { isItemComplete, nextRoutine, type PlannedSession, type RoutinePlan } from '../engine/engine';
 import { dayKept } from '../engine/streak';
 import {
-  backOneDay, backupDue, bodyDue, bodySheet, currentStreak, data, draft, lookAtWorkout, makeRestDay, markYesterdayDone, meta, openDay, passToday, restDay, restInstead, routinePicker, setPart, startWorkout, tab, todayStr, yesterday,
+  backOneDay, backupDue, bodyDue, bodySheet, currentStreak, data, draft, lookAtWorkout, makeRestDay, markYesterdayDone, meta, openDay, undoYesterday, passToday, restDay, restInstead, routinePicker, setPart, startWorkout, tab, todayStr, yesterday,
   today, week, workoutOpen, type DayPlan,
 } from '../lib/store';
 import { intervalSpec, startTimer } from '../lib/timer';
@@ -416,7 +416,10 @@ function WorkoutPart({ n, day, live, fix }: { n: number; day: DayPlan; live: boo
         {breath && ` · then breathing: ${breath.pattern.name}`}
       </div>
       {(live || fix) && log && (log.status === 'done' ? (
-        <div class="good-text small">{log.loggedLater ? 'Done · marked afterwards' : 'Done'}</div>
+        <>
+          <div class="good-text small">{log.loggedLater ? 'Done · marked afterwards' : 'Done'}</div>
+          {fix && <UndoChoice />}
+        </>
       ) : (
         <div class="warn-text small">Ended early, so today doesn't count toward the streak.</div>
       ))}
@@ -485,7 +488,18 @@ function RestPart({ n, day, live, fix }: { n: number; day: DayPlan; live: boolea
         </button>
       )}
       {(live || fix) && log && <div class="good-text small">{log.walk ? 'Done · walked' : 'Done'}</div>}
+      {fix && log && <UndoChoice />}
     </PartCard>
+  );
+}
+
+/** Yesterday's workout or rest day, undone so the other can be picked (Nov 29). */
+function UndoChoice() {
+  if (!yesterday.value.undoable) return null;
+  return (
+    <button class="link-btn" onClick={() => void undoYesterday()}>
+      Undo, to pick workout or rest again
+    </button>
   );
 }
 

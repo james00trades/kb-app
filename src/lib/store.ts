@@ -149,6 +149,9 @@ export const week = computed<DayPlan[]>(() => {
  *  day), which can be marked done until today starts. A skipped day can't be changed. */
 export interface PastDay extends DayPlan {
   editable: boolean;
+  /** Its workout-or-rest choice can be undone and picked again (Nov 29): a rest day, or a workout marked
+   *  done afterwards (not one logged set by set), while today hasn't started. */
+  undoable: boolean;
   parts: DayParts;
 }
 export const yesterday = computed<PastDay>(() => {
@@ -162,7 +165,14 @@ export const yesterday = computed<PastDay>(() => {
     (log ?? skipped)?.session ?? planSession(planData(), engine.value, settings.value.bells, rest ? 'REST' : undefined),
   );
   const todayStarted = !!draft.value || sessions.value.some((s) => s.date === todayStr.value);
-  return { date, session, log, editable: !!log || (!skipped && !todayStarted), parts: dayParts(logs, daily.value[date], session.day === 'REST') };
+  return {
+    date,
+    session,
+    log,
+    editable: !!log || (!skipped && !todayStarted),
+    undoable: !!log && (log.status === 'rest' || !!log.loggedLater) && !todayStarted,
+    parts: dayParts(logs, daily.value[date], session.day === 'REST'),
+  };
 });
 
 export const weights = computed(() => weightTrend(Object.values(body.value)));
@@ -363,6 +373,17 @@ export async function markYesterdayDone() {
   sessions.value = [r.log, ...sessions.value];
   await saveEngine(r.state);
   noteLevelUp(before);
+}
+
+/** Undo yesterday's workout-or-rest choice so it can be picked again (James, Nov 29: "select if I did the
+ *  workout or substituted an active rest day"): the log goes, and the plan steps back if it had moved on. */
+export async function undoYesterday() {
+  const y = yesterday.value;
+  const log = y.log;
+  if (!log || !y.undoable) return;
+  await db.sessions.delete(log.id);
+  sessions.value = sessions.value.filter((s) => s.id !== log.id);
+  if (!log.addedRest) await saveEngine({ ...engine.value, pointer: back(data.plan, engine.value.pointer) });
 }
 
 /** Make today (or yesterday) a rest day, or undo that (Nov 28). Logged only once the walk is marked done. */
