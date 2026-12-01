@@ -342,7 +342,7 @@ describe('beat the total and it goes up; 40 means heavier or harder (James, Nov 
   const fresh = (st: EngineState, id: string) => startDraft(planSession(data, st), 'x', NOW).items.find((x) => x.plan.itemId === id)!;
 
   it('just the total, whatever the set sizes: nothing changes', () => {
-    for (const sizes of [[6, 6, 6], [9, 9], [10, 8]]) {
+    for (const sizes of [[6, 6, 6], [8, 6, 4], [4, 4, 10]]) {
       const r = runSession(at(2, 'A'), false, dl(sizes));
       expect(r.log.status).toBe('done');
       expect(r.state.progress[key('deadlift')], String(sizes)).toEqual({ step: 0, ready: false, total: 18 });
@@ -627,10 +627,20 @@ describe('totals: reps moves are a total, done in sets ended by Rest (James, Nov
   it('a set can log more than 10, or more than what is left (James, Nov 23)', () => {
     let dl = logSets(draftItem('a-deadlift'), [12]); // 18
     expect(dl.sets.map((s) => [s.actual, s.done])).toEqual([[12, true], [3, false], [3, false]]); // what's left, over the sets left
-    dl = logSets(dl, [9]);
-    expect(dl.sets.map((s) => s.actual)).toEqual([12, 9]);
+    dl = logSets(dl, [9, 6]);
+    expect(dl.sets.map((s) => s.actual)).toEqual([12, 9, 6]);
+    expect(repsDone(dl.sets)).toBe(27);
+    expect(isItemComplete(dl)).toBe(true);
+  });
+
+  it("total reached before the plan's last set: that set stays, at the plan's size (James, Nov 29)", () => {
+    let dl = logSets(draftItem('a-deadlift'), [9, 9]); // 18 = 3 x 6, reached in 2
+    expect(dl.sets.map((s) => [s.actual, s.done])).toEqual([[9, true], [9, true], [6, false]]);
+    expect(isItemComplete(dl)).toBe(false);
+    dl = logSets(dl, [3]); // he sets the reps himself
     expect(repsDone(dl.sets)).toBe(21);
     expect(isItemComplete(dl)).toBe(true);
+    expect(dl.sets).toHaveLength(3);
   });
 
   it('undoing a set puts its reps back on what is left', () => {
@@ -947,13 +957,14 @@ describe('move times (James, Nov 19: "time them and keep track")', () => {
   const logAt = (it: DraftItem, n: number, t: number) =>
     stampTimes(completeNext({ ...it, sets: it.sets.map((s) => (s.done ? s : { ...s, actual: n })) }), t);
 
-  it('the clock stops when the total is reached, rests included; each set notes when it was logged', () => {
+  it('the clock stops when the move is done, rests included; each set notes when it was logged', () => {
     let it: DraftItem = { ...dl(), startedAt: NOW };
     it = logAt(it, 10, NOW + 40_000);
     expect(it.endedAt).toBeUndefined();
     expect(moveTime(it)).toBeUndefined();
-    it = logAt(it, 8, NOW + 110_000);
-    expect(it.sets.map((s) => s.at)).toEqual([NOW + 40_000, NOW + 110_000]);
+    it = logAt(it, 4, NOW + 80_000);
+    it = logAt(it, 4, NOW + 110_000);
+    expect(it.sets.map((s) => s.at)).toEqual([NOW + 40_000, NOW + 80_000, NOW + 110_000]);
     expect(moveTime(it)).toBe(110_000);
   });
 

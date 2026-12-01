@@ -654,13 +654,15 @@ export const repsDone = (sets: SetLog[]): number => sets.reduce((sum, s) => sum 
 /** Totals mode: the sets done, then a box for every set still to do, each with its planned reps
  *  (James, Nov 24: "I need to see boxes for each set WITH the prescribed reps"). What's left is split
  *  evenly over the plan's sets still to do (bigger sets first, 10 at most, one more set when that's
- *  not enough), so each finished set re-splits the rest. None once the total is reached. A box is only
- *  where the set starts: he can log more than what's left, or more than 10 (Nov 23). */
+ *  not enough), so each finished set re-splits the rest. Total reached before the plan's sets are done:
+ *  the rest stay, at the plan's set size (James, Nov 29: "don't skip the 5th set. I'll adjust the reps
+ *  myself"). A box is only where the set starts: he can log more than what's left, or more than 10 (Nov 23). */
 function withPending(sets: SetLog[], p: Prescription, bell: Bell | null): SetLog[] {
   const done = sets.filter((s) => s.done);
   const left = (p.total ?? 0) - repsDone(done);
-  if (left <= 0) return done;
-  const n = Math.max(1, p.sets - done.length, Math.ceil(left / MAX_REPS));
+  const setsLeft = p.sets - done.length;
+  if (left <= 0) return [...done, ...Array.from({ length: Math.max(0, setsLeft) }, () => ({ target: p.target, actual: p.target, done: false, bell }))];
+  const n = Math.max(1, setsLeft, Math.ceil(left / MAX_REPS));
   return [...done, ...evenSplit(left, n).filter((r) => r > 0).map((r) => ({ target: r, actual: r, done: false, bell }))];
 }
 
@@ -765,7 +767,9 @@ export function restAfter(it: DraftItem, restByMove: Record<string, number>): nu
 export function isItemComplete(it: DraftItem): boolean {
   if (it.skipped) return true;
   const total = chosen(it).total;
-  return total !== undefined ? repsDone(it.sets) >= total : it.sets.every((s) => s.done || s.extra);
+  // Totals: the total and every set the plan asked for (Nov 29)
+  const allSets = it.sets.every((s) => s.done || s.extra);
+  return total !== undefined ? repsDone(it.sets) >= total && allSets : allSets;
 }
 
 // ---------- Move times (Nov 19) ----------

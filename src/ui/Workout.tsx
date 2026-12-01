@@ -305,7 +305,7 @@ function ActiveItem({ it, i, onComplete }: { it: DraftItem; i: number; onComplet
           <Stepper value={it.sets[cur].actual} onChange={setActual} min={1} unit={sideText(it.plan) ? ' / side' : ''} />
           {extraOpen && <div class="muted small center">Log what you did.</div>}
           <button class="big-btn primary" onClick={onComplete}>
-            {it.sets[cur].actual + repsDone(it.sets) >= total ? (
+            {it.sets.filter((s) => !s.done).length === 1 && it.sets[cur].actual + repsDone(it.sets) >= total ? (
               <>
                 <Icon name="check" /> Done
               </>
