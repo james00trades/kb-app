@@ -4,9 +4,32 @@ import { initialState, upcoming, type SessionStatus } from '../src/engine/engine
 import { addDays, heatReached, seededFix, seedApplies, streak, streakHeat, streakParts, streakPartsDone, type DayExtras } from '../src/engine/streak';
 
 describe('the flame heats up with the streak (James, Nov 19)', () => {
-  it('steps at 2, 4, 6, 8, 10, 12, 14 and 16 days, and stays at the top after 16', () => {
+  it('steps every 2 days from 2 to 24 (18 to 24 added Dec 1), and stays at the top after 24', () => {
     const at = (days: number[]) => days.map(streakHeat);
-    expect(at([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 40])).toEqual([0, 0, 2, 2, 4, 4, 6, 6, 8, 8, 10, 10, 12, 12, 14, 14, 16, 16, 16]);
+    expect(at([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 40])).toEqual([
+      0, 0, 2, 2, 4, 4, 6, 6, 8, 8, 10, 10, 12, 12, 14, 14, 16, 16, 18, 18, 20, 20, 22, 22, 24, 24, 24,
+    ]);
+  });
+
+  it("a shooting star's trail sparks light up one after another along its path, during its flight (Dec 1)", async () => {
+    const { STARS, trailVars } = await import('../src/ui/Sparks');
+    STARS.forEach(([, d, P, t0], s) => {
+      let last = -Infinity;
+      for (let i = 0; i < 7; i++) {
+        const v = trailVars(s, i);
+        const x = parseFloat(v['--x']);
+        const dl = parseFloat(v['--dl']);
+        expect(x).toBeLessThan(d);
+        expect(dl).toBeGreaterThan(last);
+        expect(dl).toBeLessThanOrEqual(t0 + 0.4 * P + 0.01);
+        last = dl;
+      }
+    });
+  });
+
+  it('the counter is for the top level: days in a row at 24 or more, shown from the 2nd (James, Dec 1)', async () => {
+    const { topDays } = await import('../src/ui/Sparks');
+    expect([23, 24, 25, 30].map(topDays)).toEqual([0, 1, 2, 7]);
   });
 });
 
@@ -180,8 +203,8 @@ describe('next 7 days', () => {
 describe('sparks off the flame (James, Nov 19)', () => {
   it('none below 6 days; campfire embers that grow in number and speed up to 12; welding sparks at 14', async () => {
     const { SPARKS, sparkVars } = await import('../src/ui/Sparks');
-    expect(Object.keys(SPARKS).map(Number)).toEqual([6, 8, 10, 12, 14, 16]);
-    expect(SPARKS[16]).toEqual(SPARKS[14]); // 16 keeps the welding sparks and adds the supernova
+    expect(Object.keys(SPARKS).map(Number)).toEqual([6, 8, 10, 12, 14, 16, 18, 20, 22, 24]);
+    for (const h of [16, 18, 20, 22, 24]) expect(SPARKS[h]).toEqual(SPARKS[14]); // the welding sparks stay; each step adds something behind
     expect([6, 8, 10, 12].map((h) => SPARKS[h].kind)).toEqual(['ember', 'ember', 'ember', 'ember']);
     expect(SPARKS[14].kind).toBe('weld');
     const counts = [6, 8, 10, 12, 14].map((h) => SPARKS[h].count);
@@ -200,7 +223,10 @@ describe('sparks off the flame (James, Nov 19)', () => {
     expect(heatReached(7, 8)).toBe(8);
     expect(heatReached(15, 16)).toBe(16); // the supernova
     expect(heatReached(8, 9)).toBe(0); // same step
-    expect(heatReached(16, 17)).toBe(0); // nothing past the top step
+    expect(heatReached(16, 17)).toBe(0); // same step
+    expect(heatReached(17, 18)).toBe(18); // shooting stars (Dec 1)
+    expect(heatReached(23, 24)).toBe(24); // the galaxy, the top step
+    expect(heatReached(24, 25)).toBe(0); // nothing past the top step
     expect(heatReached(8, 8)).toBe(0); // nothing new today
     expect(heatReached(9, 4)).toBe(0); // a lower count (e.g. a correction) never celebrates
     expect(heatReached(0, 1)).toBe(0);

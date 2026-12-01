@@ -12,7 +12,7 @@ import { LevelUp } from './LevelUp';
 import { Library, MoveSheet } from './Library';
 import { RoutinePicker } from './RoutinePicker';
 import { Settings } from './Settings';
-import { Sparks } from './Sparks';
+import { Sky, Sparks, topDays } from './Sparks';
 import { UpdateOrb } from './UpdateOrb';
 import { RestBar, TimerOverlay } from './TimerView';
 import { Timers } from './Timers';
@@ -107,12 +107,22 @@ function StreakBar() {
   const { current, best, todayKept, today } = currentStreak.value;
   const doneToday = streakPartsDone(today);
   const bestEver = current > 1 && current >= best;
+  const top = topDays(current);
+  const heat = streakHeat(current);
   return (
     <header class="topbar">
-      <div class={`streak ${todayKept ? '' : 'cold'}`} aria-label={`${current} day streak. Best ${best}.`}>
-        <span class={`flame heat-${streakHeat(current)}`}>
+      {/* From 20 the effects reach further, so the day count moves clear of them (James, Dec 1: "keep pushing right") */}
+      <div class={`streak ${todayKept ? '' : 'cold'} ${heat >= 20 ? 'far' : ''}`} aria-label={`${current} day streak. Best ${best}.`}>
+        <Sky heat={heat} />
+        <span class={`flame heat-${heat}`}>
           <Icon name="flame" size={26} filled={todayKept} />
-          <Sparks heat={streakHeat(current)} />
+          <Sparks heat={heat} />
+          {/* From the 2nd day at the top level (day 25), its count over the flame's corner (Dec 1) */}
+          {top >= 2 && (
+            <span class="nova-count" aria-label={`${top} days at the top streak level`}>
+              {top}
+            </span>
+          )}
         </span>
         {current === 0 && best === 0 ? (
           <span class="streak-label">Start your streak today</span>
