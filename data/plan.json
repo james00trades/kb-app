@@ -16,7 +16,8 @@
       "summary": "Circuits: several moves back to back, then rest; cleans, push presses and single-arm swings come in"
     },
     {"n": 3, "name": "Intermediate+", "summary": "A circuit plus 3–4-move flows; snatches and windmills start, light"},
-    {"n": 4, "name": "Advanced", "summary": "Mostly flows, longer and more skilled, plus one heavy circuit"}
+    {"n": 4, "name": "Advanced", "summary": "Mostly flows, longer and more skilled, plus one heavy circuit"},
+    {"n": 5, "name": "EMOM", "summary": "Complexes of 2–3 moves, every minute on the minute"}
   ],
   "base": {
     "warmup": [
@@ -1840,6 +1841,126 @@
       "checks": [
         "Ready for heavier bells or the next routine when this feels smooth: clean form on every set, your own set sizes creeping up to 8+, and no joint pain the day after."
       ]
+    },
+    {
+      "id": "emom-block-1",
+      "name": "Block 1",
+      "level": 5,
+      "summary": "EMOM complexes: 3 a day, 6 minutes each, 5 cycles a minute. Every move appears once.",
+      "weeks": [1, 2],
+      "minutes": "about 20 min",
+      "days": {
+        "A": {
+          "title": "Hinge, pull & squat",
+          "notes": "Every minute on the minute: start at the top of the minute, rest for what's left. 1–2 min to reset between complexes.",
+          "items": [
+            {
+              "id": "a1-swing-clean",
+              "kind": "emom",
+              "label": "Swing → clean → rack hold",
+              "sets": 6,
+              "reps": 5,
+              "parts": [{"move": "two-hand-swing"}, {"move": "clean"}, {"move": "rack-hold"}],
+              "perSide": true,
+              "sides": ["Right arm", "Left arm"],
+              "notes": "Two-hand swing, then clean with one arm and hold the rack 3 s (in place of the press for now). The swing's momentum carries into the clean. One arm a minute."
+            },
+            {
+              "id": "a2-suitcase-row",
+              "kind": "emom",
+              "label": "Suitcase deadlift → row",
+              "sets": 6,
+              "reps": 5,
+              "parts": [{"move": "suitcase-deadlift"}, {"move": "bent-over-row"}],
+              "perSide": true,
+              "notes": "Lower the suitcase deadlift and stay hinged: the bell is already in rowing position. One side a minute."
+            },
+            {
+              "id": "a3-around-squat",
+              "kind": "emom",
+              "label": "Around-the-world → goblet squat",
+              "sets": 6,
+              "reps": 5,
+              "parts": [{"move": "around-the-world"}, {"move": "goblet-squat"}],
+              "sides": ["Clockwise", "Counterclockwise"],
+              "notes": "The loop ends with the bell caught at the chest, ready to squat. One squat per loop. Change the loop's direction each minute."
+            }
+          ]
+        },
+        "B": {
+          "title": "Rotation & push",
+          "notes": "Every minute on the minute: start at the top of the minute, rest for what's left. 1–2 min to reset between complexes.",
+          "items": [
+            {
+              "id": "b1-gravedigger",
+              "kind": "emom",
+              "label": "Gravedigger → goblet hold",
+              "sets": 6,
+              "reps": 5,
+              "parts": [{"move": "gravedigger"}],
+              "perSide": true,
+              "notes": "For now, stop the gravedigger at chest height and hold the bell at your chest (goblet), no halo. 5 from the same side, then the other side the next minute."
+            },
+            {
+              "id": "b2-pushup-gorilla",
+              "kind": "emom",
+              "label": "Push-up → gorilla swing",
+              "sets": 6,
+              "reps": 5,
+              "parts": [{"move": "push-up"}, {"move": "gorilla-swing", "reps": 2}],
+              "notes": "1 push-up beside the bell, step up into a wide stance, 2 gorilla swings, set the bell down. Most likely to need 4 a minute at first."
+            },
+            {
+              "id": "b3-sldl-curl",
+              "kind": "emom",
+              "label": "Single-leg deadlift → hammer curl",
+              "sets": 6,
+              "reps": 5,
+              "parts": [{"move": "single-leg-deadlift"}, {"move": "hammer-curl"}],
+              "perSide": true,
+              "sides": ["Right leg", "Left leg"],
+              "notes": "Bell in the hand opposite the standing leg. You finish the deadlift standing with the bell at your side: curl from there. Switch leg and hand each minute."
+            }
+          ]
+        },
+        "C": {
+          "title": "Flow & floor",
+          "notes": "Every minute on the minute: start at the top of the minute, rest for what's left. 1–2 min to reset between complexes.",
+          "items": [
+            {
+              "id": "c1-figure8-pull",
+              "kind": "emom",
+              "label": "Figure-8 → high pull",
+              "sets": 6,
+              "reps": 5,
+              "parts": [{"move": "figure-8"}, {"move": "high-pull"}],
+              "perSide": true,
+              "sides": ["Right arm", "Left arm"],
+              "notes": "A full figure-8 brings the bell back to the starting hand; the next swing becomes a high pull on that arm. One arm a minute."
+            },
+            {
+              "id": "c2-drop-lunge",
+              "kind": "emom",
+              "label": "Drop & pull → goblet reverse lunge",
+              "sets": 6,
+              "reps": 5,
+              "parts": [{"move": "cross-body-drop-to-pull"}, {"move": "loaded-reverse-lunge"}],
+              "perSide": true,
+              "notes": "Catch the bell at the chest (goblet), then step straight back. 5 drops to the same side, each with a lunge on that side's leg. Switch each minute."
+            },
+            {
+              "id": "c3-floor-bridge",
+              "kind": "emom",
+              "label": "Floor press → pullover → glute bridge",
+              "sets": 6,
+              "reps": 5,
+              "parts": [{"move": "floor-press"}, {"move": "pullover"}, {"move": "glute-bridge"}],
+              "notes": "Lying on the floor: press to lockout over the chest, pullover from there back to the chest, then the bell on the hips for a bridge. Keep the pullover short and light."
+            }
+          ]
+        },
+        "REST": {"title": "Rest / walk day", "notes": "Trail walk if you can. Evening holds whenever you like."}
+      }
     }
   ]
 }

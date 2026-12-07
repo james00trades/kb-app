@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  addSet, canAddSet, chosen, completeNext, dropExtra, isItemComplete, pickBell, isTimedMove, lastAndBest, moveTime, repsDone, restAfter, restKey,
-  setChoice, stampTimes, timesFor, undoSet as undoSetAt, workOf, type DraftItem, type SessionDraft,
+  addSet, canAddSet, chosen, completeNext, dropExtra, emomSide, isItemComplete, logMinute, pickBell, isTimedMove, lastAndBest, moveTime, repsDone,
+  restAfter, restKey, setChoice, stampTimes, timesFor, undoSet as undoSetAt, workOf, type DraftItem, type SessionDraft,
 } from '../engine/engine';
 import { COUNT_GOAL, bellsIn, hasBell, isPair, pairsFrom, type Bell } from '../engine/schema';
 import { discardWorkout, draft, finishWorkout, moveSheet, sessions, setMoveRest, settings, updateDraft, workoutOpen } from '../lib/store';
-import { breathSpec, fmtClock, holdSpec, intervalSpec, restSpec, startTimer, stopTimer, timer, type TimerSpec } from '../lib/timer';
+import { breathSpec, emomWorkSpec, fmtClock, holdSpec, intervalSpec, restSpec, startTimer, stopTimer, timer, type TimerSpec } from '../lib/timer';
 import { Icon, Sheet, Stepper, bellShort, bellText, fmtSeconds, fmtTime, prescText, sideText, upText } from './common';
 
 export const SECTION_TITLES = { warmup: 'Warm-up', main: 'Main work', cooldown: 'Breathwork' } as const;
@@ -114,6 +114,51 @@ export function Workout() {
     return holdSpec(chosen(x).name, set.actual, x.plan.perSide, () => completeSet(n), true, skipped);
   };
 
+  /** Log EMOM minute m of item i (Dec 7). `rest` = what was left of the minute, when the timer gave it. */
+  const logEmom = (i: number, m: number, cycles: number, rest?: number) =>
+    patchItem(i, (x) => stampTimes(logMinute(x, m, cycles, rest), Date.now()));
+
+  /** Run item i's EMOM from its first minute not done (Dec 7, Block 1): a minute timer with 3-2-1 beeps,
+   *  ✓ or −1 for each minute; a minute left untapped is logged as planned when it ends. */
+  const startEmom = (i: number) => {
+    const x = draft.value?.items[i];
+    const first = x ? x.sets.findIndex((s) => !s.done) : -1;
+    if (!x || first < 0) return;
+    const p = chosen(x);
+    const spec = emomWorkSpec(p.name, x.sets.length, first, (k) => emomSide(x.plan, k), (k) => x.sets[k].target);
+    const minute = (m: number) => draft.value?.items[i]?.sets[m];
+    startTimer({
+      ...spec,
+      autoClose: true,
+      emom: {
+        now: (m) => {
+          const s = minute(m);
+          return { side: emomSide(x.plan, m), cycles: s?.target ?? p.target, ...(s?.done ? { logged: s.actual } : {}) };
+        },
+        // ✓ logs the minute's cycles (again, after a −1); the rest is from the first tap
+        tick: (m, rest) => {
+          const s = minute(m);
+          if (s) void logEmom(i, m, s.target, s.done ? s.rest : rest);
+        },
+        less: (m, rest) => {
+          const s = minute(m);
+          if (s) void logEmom(i, m, (s.done ? s.actual : s.target) - 1, s.done ? s.rest : rest);
+        },
+      },
+      onPhaseEnd: (index) => {
+        const m = spec.phases[index]?.minute;
+        const s = m === undefined ? undefined : minute(m);
+        if (m !== undefined && s && !s.done) void logEmom(i, m, s.target);
+      },
+      onDone: () => {
+        const after = draft.value;
+        if (!after || !isItemComplete(after.items[i])) return;
+        const n = nextIncomplete(after, i);
+        if (n >= 0) setActive(n);
+      },
+    });
+  };
+
   const doneCount = d.items.filter(isItemComplete).length;
   const allDone = doneCount === d.items.length;
   const elapsed = (Date.now() - d.startedAt) / 1000;
@@ -151,7 +196,13 @@ export function Workout() {
           <div key={it.plan.itemId}>
             {heading && <h3 class="section-title">{heading}</h3>}
             {i === active ? (
-              <ActiveItem it={it} i={i} onComplete={() => completeSet(i)} />
+              <ActiveItem
+                it={it}
+                i={i}
+                onComplete={() => completeSet(i)}
+                onEmom={() => startEmom(i)}
+                onMinute={(m) => logEmom(i, m, it.sets[m].target)}
+              />
             ) : (
               <CollapsedItem it={it} onOpen={() => setActive(i)} />
             )}
@@ -197,20 +248,34 @@ function CollapsedItem({ it, onOpen }: { it: DraftItem; onOpen: () => void }) {
   );
 }
 
-function ActiveItem({ it, i, onComplete }: { it: DraftItem; i: number; onComplete: () => void }) {
+function ActiveItem({
+  it,
+  i,
+  onComplete,
+  onEmom,
+  onMinute,
+}: {
+  it: DraftItem;
+  i: number;
+  onComplete: () => void;
+  onEmom: () => void;
+  onMinute: (m: number) => void;
+}) {
   const p = chosen(it);
   const cur = it.sets.findIndex((s) => !s.done);
   const complete = cur < 0;
+  const emom = it.plan.kind === 'emom';
   /** An extra set he added after the plan's work (Nov 23), not done yet. */
   const extraOpen = cur >= 0 && !!it.sets[cur].extra;
   const bells: Bell[] = [];
-  if (it.bell !== null) {
+  // An EMOM starts with no bell: he picks one the first time (Dec 7)
+  if (it.bell !== null || emom) {
     if (it.plan.stay.planBell === 'BW' || it.plan.up?.planBell === 'BW' || it.bell === 'BW') bells.push('BW');
     for (const b of settings.value.bells) bells.push(b);
     if (typeof it.bell === 'number' && !bells.includes(it.bell)) bells.push(it.bell);
   }
   // Two bells at once (James, Nov 24: deadlifts holding his 45 and 30): every pair of his bells, behind "2 bells"
-  const pairs = it.bell !== null && settings.value.bells.length > 1 ? pairsFrom(settings.value.bells) : [];
+  const pairs = it.bell !== null && !emom && settings.value.bells.length > 1 ? pairsFrom(settings.value.bells) : [];
   if (isPair(it.bell) && !pairs.includes(it.bell)) pairs.push(it.bell);
   const [twoOpen, setTwoOpen] = useState(() => isPair(it.bell));
 
@@ -234,7 +299,9 @@ function ActiveItem({ it, i, onComplete }: { it: DraftItem; i: number; onComplet
       {isTimedMove(it) && p.move && <PastTimes it={it} move={p.move} />}
       {p.fromLast && (
         <div class="muted small">
-          {total !== undefined
+          {emom
+            ? `${p.target} cycles a minute: rest was under 15 s twice. Building back up.`
+            : total !== undefined
             ? 'Total set from what you did last time'
             : p.moreSets
               ? 'Set from what you did last time: 10 reps a set at most, so extra sets instead'
@@ -342,6 +409,19 @@ function ActiveItem({ it, i, onComplete }: { it: DraftItem; i: number; onComplet
         </>
       )}
 
+      {!complete && emom && (
+        <>
+          {it.bell === null && <div class="muted small center">Pick a bell to start.</div>}
+          <button class="big-btn primary" disabled={it.bell === null} onClick={onEmom}>
+            <Icon name="play" />{' '}
+            {it.sets.some((s) => s.done) ? `Go on · minute ${cur + 1} of ${it.sets.length}` : `Start EMOM · ${it.sets.length} min`}
+          </button>
+          <button class="link-btn" disabled={it.bell === null} onClick={() => onMinute(cur)}>
+            Log minute {cur + 1} without the timer
+          </button>
+        </>
+      )}
+
       {!complete && it.plan.kind === 'time' && (
         <>
           <Stepper value={it.sets[cur].actual} onChange={setActual} step={5} min={5} unit=" s" />
@@ -412,7 +492,7 @@ function ActiveItem({ it, i, onComplete }: { it: DraftItem; i: number; onComplet
         </button>
       )}
       {complete && !it.skipped && it.plan.kind !== 'routine' && it.plan.kind !== 'breath' && (
-        <div class="good-text small">Done. Tap a set above to undo it.</div>
+        <div class="good-text small">Done. Tap a {emom ? 'minute' : 'set'} above to undo it.</div>
       )}
       {complete && !it.skipped && canAddSet(it) && (
         <button class="link-btn" onClick={() => patchItem(i, addSet)}>
@@ -430,23 +510,31 @@ function ActiveItem({ it, i, onComplete }: { it: DraftItem; i: number; onComplet
 export function SetBoxes({ it, cur = -1, onTap }: { it: DraftItem; cur?: number; onTap?: (k: number) => void }) {
   if (it.plan.kind === 'breath' || it.plan.kind === 'routine' || it.sets.length === 0) return null;
   const Box = onTap ? 'button' : 'div';
+  // EMOM minutes in even rows (6 → one row, 8 → 4 + 4, 10 → 5 + 5)
+  const n = it.sets.length;
+  const cols = it.plan.kind === 'emom' ? (n <= 6 ? n : Math.ceil(n / 2)) : 0;
   return (
-    <div class="set-chips">
+    <div class={`set-chips ${cols ? 'grid' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, 1fr)` } : undefined}>
       {it.sets.map((s, k) => (
         <Box
           key={k}
           class={`set-chip ${s.done ? 'done' : ''} ${k === cur ? 'current' : ''}`}
           onClick={onTap ? () => s.done && onTap(k) : undefined}
-          aria-label={s.done ? `Set ${k + 1} done${onTap ? ', tap to undo' : ''}` : `Set ${k + 1}`}
+          aria-label={`${it.plan.kind === 'emom' ? 'Minute' : 'Set'} ${k + 1}${s.done ? ` done${onTap ? ', tap to undo' : ''}` : ''}`}
         >
           <span class="set-n">
-            {it.plan.kind === 'circuit' ? 'Round' : 'Set'} {k + 1}
+            {it.plan.kind === 'circuit' ? 'Round' : it.plan.kind === 'emom' ? 'Min' : 'Set'} {k + 1}
           </span>
           <span class="set-v">
             {s.done ? `✓ ${s.actual}` : s.target}
             {it.plan.kind === 'time' ? 's' : ''}
           </span>
-          {hasBell(s.bell) && <span class="set-x">{bellShort(s.bell!)} lb</span>}
+          {/* An EMOM minute shows its side (one bell for them all); other sets their bell */}
+          {it.plan.kind === 'emom' ? (
+            emomSide(it.plan, k) && <span class="set-x">{emomSide(it.plan, k)}</span>
+          ) : (
+            hasBell(s.bell) && <span class="set-x">{bellShort(s.bell!)} lb</span>
+          )}
         </Box>
       ))}
     </div>
@@ -456,7 +544,7 @@ export function SetBoxes({ it, cur = -1, onTap }: { it: DraftItem; cur?: number;
 /** A circuit's moves with their counts and bells, or a flow's moves in order (Nov 20). Tap one for its cues. */
 export function Parts({ it, count }: { it: DraftItem; count: number }) {
   const parts = it.plan.parts ?? [];
-  if (it.plan.kind === 'flow') {
+  if (it.plan.kind === 'flow' || it.plan.kind === 'emom') {
     return (
       <div class="flow-chain">
         {parts.map((pt, k) => (

@@ -73,6 +73,9 @@ const STREAK_SEED: StreakFix = { through: '2026-11-10', count: 5 };
 const STREAK_SEED_KEY = 'streakSeed-2026-11-10';
 /** Set once the logs' 35 lb bells have become 30 (Nov 24, no35). */
 const NO_35_KEY = 'no35-2026-11-24';
+/** James's first EMOM block (Dec 7), switched to once in an update (EMOM_BLOCK_KEY). */
+const EMOM_BLOCK = 'emom-block-1';
+const EMOM_BLOCK_KEY = 'emomBlock1-2026-12-07';
 export const checkinRunning = signal(false);
 export const checkinError = signal<string | null>(null);
 /** Move id whose card (cues) is open. */
@@ -259,6 +262,15 @@ export async function init() {
       if (migrated.planVersion !== eng.planVersion) await putKV('engine', migrated);
     } else {
       engine.value = initialState();
+    }
+    // Once (Dec 7, James: "We finished foundations… I want to switch to EMOM-style training"): his Block 1
+    // starts at its Day A. Not mid-workout: then it waits for the next time the app opens.
+    if (eng && !dr && !(await getKV<boolean>(EMOM_BLOCK_KEY))) {
+      if (engine.value.routine?.id !== EMOM_BLOCK) {
+        engine.value = startRoutine(engine.value, EMOM_BLOCK);
+        await putKV('engine', engine.value);
+      }
+      await putKV(EMOM_BLOCK_KEY, true);
     }
     const saved = { ...defaultSettings(), ...set };
     // James's bells are 18, 30 and 45 lb (Nov 24). Swap out the old starting list if it was never edited.

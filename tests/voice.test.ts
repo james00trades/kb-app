@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadData } from '../src/engine/data';
 import type { Station } from '../src/engine/schema';
-import { amrapSpec, breathSpec, emomSpec, holdSpec, intervalSpec, restSpec, roundsSpec, type TimerSpec } from '../src/lib/timer';
+import { amrapSpec, breathSpec, emomSpec, emomWorkSpec, holdSpec, intervalSpec, restSpec, roundsSpec, type TimerSpec } from '../src/lib/timer';
 import { CLIPS, voicePlan } from '../src/lib/voiceText';
 
 const { plan } = loadData();
@@ -15,6 +15,10 @@ function allSpecs(): TimerSpec[] {
     holdSpec('Hold', 30, true),
     roundsSpec('Interval', 30, 30, 10),
     emomSpec(30),
+    // EMOM complexes (Dec 7): every way a minute's side is named
+    emomWorkSpec('EMOM', 10, 0, (k) => ['Right', 'Left'][k % 2], () => 5),
+    emomWorkSpec('EMOM', 10, 0, (k) => ['Right arm', 'Left leg'][k % 2], () => 5),
+    emomWorkSpec('EMOM', 10, 0, (k) => ['Clockwise', 'Counterclockwise'][k % 2], () => 5),
     amrapSpec(20),
     ...Object.values(plan.breathPatterns).map((p) => breathSpec(p, 4)),
   ];

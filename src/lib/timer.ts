@@ -14,6 +14,15 @@ export interface TPhase {
   say?: string;
   /** Small text under the label, e.g. "Next: Arm swings". */
   sub?: string;
+  /** EMOM in a workout: which minute of the item this is (from 0). */
+  minute?: number;
+}
+
+/** EMOM in a workout (Dec 7): what a minute asks for, and its ✓ / −1 buttons. `rest` = seconds left. */
+export interface EmomControls {
+  now: (minute: number) => { side?: string; cycles: number; logged?: number };
+  tick: (minute: number, rest: number) => void;
+  less: (minute: number, rest: number) => void;
 }
 
 export type TimerMode = 'rest' | 'hold' | 'interval' | 'emom' | 'amrap' | 'breath';
@@ -37,6 +46,10 @@ export interface TimerSpec {
   /** Called once when the timer ends for any reason (ran out, skipped, stopped or replaced), with how
    *  long it ran in ms, pauses included: the rest taken after a set (Nov 23). */
   onEnd?: (ms: number) => void;
+  /** Called when a phase ends by running out or Next (not when the timer is stopped). */
+  onPhaseEnd?: (index: number) => void;
+  /** EMOM in a workout: the minute's ✓ and −1 (Dec 7). */
+  emom?: EmomControls;
 }
 
 export interface TimerState {
@@ -82,6 +95,7 @@ function startPhase(t: TimerState, index: number, at: number, announce: boolean)
 }
 
 function finish(t: TimerState) {
+  t.spec.onPhaseEnd?.(t.index);
   ending(t, t.endsAt);
   const next = t.spec.then?.(false);
   if (next) {
@@ -121,6 +135,7 @@ function tick() {
     }
     const lateBy = now - t.endsAt;
     const announce = lateBy < 1500;
+    t.spec.onPhaseEnd?.(t.index);
     t = startPhase(t, next, t.endsAt, announce);
     caughtUp = true;
   }
@@ -212,6 +227,7 @@ export function skipPhase() {
     finish(t);
     return;
   }
+  t.spec.onPhaseEnd?.(t.index);
   timer.value = startPhase({ ...t, pausedLeft: null }, next, Date.now(), true);
   startLoop();
 }
@@ -311,6 +327,33 @@ export function emomSpec(minutes: number): TimerSpec {
   const phases: TPhase[] = [{ label: 'Get ready', seconds: 5, kind: 'prep', say: 'Get ready' }];
   for (let i = 1; i <= minutes; i++) phases.push({ label: `Minute ${i} of ${minutes}`, seconds: 60, kind: 'work', say: `Minute ${i}` });
   return { title: `EMOM ${minutes} min`, mode: 'emom', view: 'full', phases };
+}
+
+/** An EMOM complex in a workout (Dec 7): "Minute 3 of 6", with the side and cycles under it, from minute
+ *  `first` (from 0) to the last, so a stopped one picks up where it left off. 10 s to get the bell in hand. */
+export function emomWorkSpec(
+  title: string,
+  minutes: number,
+  first: number,
+  side: (minute: number) => string | undefined,
+  cycles: (minute: number) => number,
+): TimerSpec {
+  const phases: TPhase[] = [{ label: 'Get ready', seconds: 10, kind: 'prep', say: 'Get ready' }];
+  for (let k = first; k < minutes; k++) {
+    const s = side(k);
+    // The voice has "left side" and "right side"; other names are shown, not said
+    const spoken = s && /^(left|right)\b/i.test(s) ? `. ${s.split(' ')[0]} side` : '';
+    phases.push({
+      label: `Minute ${k + 1} of ${minutes}`,
+      sub: `${s ? `${s} · ` : ''}${cycles(k)} cycles`,
+      seconds: 60,
+      kind: 'work',
+      say: `Minute ${k + 1}${spoken}`,
+      minute: k,
+    });
+  }
+  if (phases[1]) phases[0].sub = `First: ${phases[1].sub}`;
+  return { title, mode: 'emom', view: 'full', phases };
 }
 
 export function amrapSpec(minutes: number): TimerSpec {

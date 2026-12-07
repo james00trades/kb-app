@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { refreshOnNextTap, say } from '../src/lib/sound';
 import {
-  adjust, breathProgress, breathSpec, holdSpec, intervalSpec, restSpec, roundsSpec, secondsLeft, skipPhase, skipRest, startTimer, stopTimer, timer, togglePause,
+  adjust, breathProgress, breathSpec, emomWorkSpec, holdSpec, intervalSpec, restSpec, roundsSpec, secondsLeft, skipPhase, skipRest, startTimer, stopTimer, timer, togglePause,
 } from '../src/lib/timer';
 
 vi.mock('../src/lib/sound', () => ({ beep: vi.fn(), say: vi.fn(), stopVoice: vi.fn(), refreshOnNextTap: vi.fn() }));
@@ -236,5 +236,30 @@ describe('the rest taken after each set (James, Nov 23)', () => {
     vi.advanceTimersByTime(45_000);
     startTimer(restSpec(60));
     expect(replaced).toHaveBeenCalledWith(45_000);
+  });
+
+  it('EMOM in a workout (Dec 7): "Minute 3 of 6", the side and cycles, from where it left off', () => {
+    const spec = emomWorkSpec('Suitcase deadlift → row', 6, 2, (k) => ['Right', 'Left'][k % 2], () => 5);
+    expect(spec.phases.map((p) => [p.label, p.sub, p.say, p.minute])).toEqual([
+      ['Get ready', 'First: Right · 5 cycles', 'Get ready', undefined],
+      ['Minute 3 of 6', 'Right · 5 cycles', 'Minute 3. Right side', 2],
+      ['Minute 4 of 6', 'Left · 5 cycles', 'Minute 4. Left side', 3],
+      ['Minute 5 of 6', 'Right · 5 cycles', 'Minute 5. Right side', 4],
+      ['Minute 6 of 6', 'Left · 5 cycles', 'Minute 6. Left side', 5],
+    ]);
+    expect(spec.phases[0].seconds).toBe(10);
+    expect(emomWorkSpec('x', 2, 0, () => 'Right leg', () => 4).phases[1].say).toBe('Minute 1. Right side');
+    expect(emomWorkSpec('x', 2, 0, () => 'Clockwise', () => 4).phases[1].say).toBe('Minute 1');
+  });
+
+  it('each minute that runs out or is skipped reports its end; closing the timer does not', () => {
+    const ended = vi.fn();
+    startTimer({ ...emomWorkSpec('x', 3, 0, () => undefined, () => 5), onPhaseEnd: ended });
+    vi.advanceTimersByTime(10_000 + 60_000 + 100);
+    expect(ended.mock.calls.map((c) => c[0])).toEqual([0, 1]); // get ready, minute 1
+    skipPhase();
+    expect(ended.mock.calls.map((c) => c[0])).toEqual([0, 1, 2]);
+    stopTimer();
+    expect(ended).toHaveBeenCalledTimes(3);
   });
 });

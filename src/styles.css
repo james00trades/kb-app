@@ -1757,6 +1757,13 @@ p {
   gap: 8px;
   flex-wrap: wrap;
 }
+.set-chips.grid {
+  display: grid;
+  gap: 6px;
+}
+.set-chips.grid .set-chip {
+  min-width: 0;
+}
 /* Narrow enough that 5 sets (the most the app asks for) fit on one line on a phone (Nov 24) */
 .set-chip {
   flex: 1;
@@ -2009,6 +2016,54 @@ p {
 .amrap-count {
   font-size: 72px;
   line-height: 1;
+}
+/* EMOM in a workout (Dec 7): "Left · 5 cycles", then a big ✓ and a smaller −1 */
+.emom-now {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 10px;
+  font-size: 28px;
+  font-weight: 700;
+}
+.emom-side {
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.emom-btns {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+}
+.emom-btns button {
+  min-height: 120px;
+  border: 0;
+  border-radius: 24px;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.emom-done {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.emom-done.logged {
+  background: var(--good);
+  color: #062016;
+}
+.emom-less {
+  width: 30%;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 36px !important;
 }
 /* Breathwork ring: fills over the whole session; one marker per breath cycle (James, Nov 9) */
 .breath-stage {

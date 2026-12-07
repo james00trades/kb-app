@@ -30,13 +30,20 @@ export interface ProgressEntry {
   next?: number;
   /** He reached the goal (40 reps or cycles, or a 3-minute hold): a heavier bell or a harder move next. */
   heavier?: boolean;
+  /** EMOM (Dec 7): cycles a minute next time, while below the plan's (rest under 15 s twice → one fewer). */
+  cycles?: number;
 }
 
-/** A bell the user picked. Sticks only while the plan's bell for that move is unchanged. */
+/** A bell the user picked. Sticks only while the plan's bell for that move is unchanged. An EMOM's plan
+ *  has no bell (Dec 7, James: "I'll pick either the 18, 30, or 45 my first time trying the exercise"). */
 export interface BellPref {
   bell: Bell;
-  planBell: Bell;
+  planBell: Bell | null;
 }
+
+/** Where a picked bell is kept: by move, or by item for an EMOM complex (it has no move of its own). */
+export const bellPrefKey = (kind: Item['kind'], move: string | undefined, itemId: string) =>
+  move ?? (kind === 'emom' ? `emom/${itemId}` : undefined);
 
 /** What James proved on a move last time: the most he hit on every set (reps, or seconds
  *  for holds), and with which bell. The plan adapts to it (James, Nov 9). */
@@ -277,8 +284,10 @@ function prescribe(
   const amount = r.kind === 'time' ? step.seconds ?? r.seconds : step.reps ?? r.reps;
   // A circuit's bells are its moves' own; a flow uses one bell for every move
   const planBell = r.kind === 'circuit' ? null : step.bell ?? r.bell ?? null;
-  const pref = r.move ? bellPrefs[r.move] : undefined;
-  const bell = planBell !== null && pref && pref.planBell === planBell ? pref.bell : planBell;
+  const prefKey = bellPrefKey(r.kind, r.move, r.id);
+  const pref = prefKey ? bellPrefs[prefKey] : undefined;
+  // An EMOM starts with no bell: his pick the first time sticks (Dec 7)
+  const bell = (planBell !== null || r.kind === 'emom') && pref && pref.planBell === planBell ? pref.bell : planBell;
   const rangeSrc = r.kind === 'time' ? r.seconds : r.reps;
   return {
     name: r.label ?? (r.move ? data.moveById.get(r.move)?.name ?? r.move : r.id),
@@ -378,8 +387,12 @@ export interface PlannedItem {
   upStep?: number;
   breath?: BreathPlan;
   routine?: RoutinePlan;
-  /** Circuits and flows (Nov 20). */
+  /** Circuits, flows and EMOMs (Nov 20, Dec 7). */
   parts?: PlannedPart[];
+  /** EMOM: what the minutes are called, taking turns (one-sided: Right, Left). */
+  sides?: [string, string];
+  /** EMOM: the plan's cycles a minute, which a short-rest drop builds back to. */
+  planCycles?: number;
 }
 
 export interface PlannedSession {
@@ -463,7 +476,13 @@ function planItem(
   const step = Math.min(Math.max(entry?.step ?? 0, 0), ladder.length - 1);
   const level = progressKey && r.kind === 'time' ? state.levels?.[holdKey(r.move, progressKey)] : undefined;
   const own = prescribe(r, ladder[step], data, state.bellPrefs);
-  const stay = adapt(own, level, r.kind, entry?.total);
+  // EMOM (Dec 7): one cycle fewer a minute after resting under 15 s twice, building back to the plan's
+  const stay =
+    r.kind === 'emom'
+      ? entry?.cycles !== undefined && entry.cycles < own.target
+        ? { ...own, target: entry.cycles, fromLast: true }
+        : own
+      : adapt(own, level, r.kind, entry?.total);
   // What last time earned (Nov 23): beat the total → what he did; reached the goal → a heavier bell (the
   // plan's next ladder bell, or his next bell up), back to the plan's own numbers; no heavier bell → a note
   let up: Prescription | undefined;
@@ -488,7 +507,7 @@ function planItem(
     }
   }
   const parts =
-    r.kind === 'circuit' || r.kind === 'flow'
+    r.kind === 'circuit' || r.kind === 'flow' || r.kind === 'emom'
       ? (r.parts ?? []).map(
           (pt): PlannedPart => ({
             move: pt.move,
@@ -501,7 +520,11 @@ function planItem(
         )
       : undefined;
   const why = offer ? { offer, ...(up ? { upStep } : {}) } : {};
-  return { ...base, progressKey, ladderLen: ladder.length, step, stay, up, ...why, ...(parts ? { parts } : {}) };
+  const emom =
+    r.kind === 'emom'
+      ? { planCycles: own.target, ...(r.sides || r.perSide ? { sides: r.sides ?? (['Right', 'Left'] as [string, string]) } : {}) }
+      : {};
+  return { ...base, progressKey, ladderLen: ladder.length, step, stay, up, ...why, ...(parts ? { parts } : {}), ...emom };
 }
 
 /** `bells`: his own bells (Settings), for the heavier-bell offer (Nov 23). `day`: another day of the same
@@ -754,6 +777,29 @@ export function completeSetAt(it: DraftItem, k: number): DraftItem {
   };
 }
 
+// ---------- EMOM (Dec 7, James's Block 1) ----------
+// A complex every minute on the minute: each minute is a "set" of cycles. ✓ logs the minute's cycles,
+// −1 one fewer; what's left of the minute is its rest. Rest under 15 s twice → one cycle fewer next time.
+
+/** Rest under this in a minute is too short (Block 1: "Minimum 15 s rest"). */
+export const EMOM_MIN_REST = 15;
+/** Cycles a minute never drop below this (Block 1: "drop that complex to 4 cycles/min (or 3)"). */
+export const EMOM_MIN_CYCLES = 3;
+
+/** What minute k (from 0) is called: the item's sides taking turns, starting with the first. */
+export const emomSide = (plan: Pick<PlannedItem, 'sides'>, k: number): string | undefined => plan.sides?.[k % 2];
+
+/** Log minute k: done, with its cycles and, from the timer, the seconds left in it (its rest). The other
+ *  minutes keep their own counts. */
+export function logMinute(it: DraftItem, k: number, cycles: number, rest?: number): DraftItem {
+  return {
+    ...it,
+    sets: it.sets.map((s, j) =>
+      j === k ? { ...s, actual: Math.max(0, cycles), done: true, bell: it.bell, ...(rest !== undefined ? { rest } : {}) } : s,
+    ),
+  };
+}
+
 /** Which move a rest belongs to (an item without a move uses its own id). */
 export const restKey = (it: DraftItem) => chosen(it).move ?? (it.plan.parts ? chosen(it).name : it.plan.itemId);
 
@@ -775,7 +821,7 @@ export function isItemComplete(it: DraftItem): boolean {
 // ---------- Move times (Nov 19) ----------
 
 /** Moves that get a clock: counted and timed sets (not the breathing or guided routines). */
-export const isTimedMove = (it: DraftItem) => ['reps', 'time', 'circuit', 'flow'].includes(it.plan.kind);
+export const isTimedMove = (it: DraftItem) => ['reps', 'time', 'circuit', 'flow', 'emom'].includes(it.plan.kind);
 
 /** After a change to a move: newly logged sets get `now`; finishing the move stops its clock; undoing
  *  a set reopens it. A move logged without its clock running starts it at that first set. */
@@ -810,7 +856,9 @@ export function workOf(it: DraftItem): string {
           ? `${p.sets} rounds of ${p.target}`
           : it.plan.kind === 'flow'
             ? `${p.sets} × ${p.target} cycles${side}`
-            : `${p.sets} × ${p.target}${side}`;
+            : it.plan.kind === 'emom'
+              ? `EMOM ${p.sets} min × ${p.target} cycles`
+              : `${p.sets} × ${p.target}${side}`;
   const bell = it.bell === null ? '' : it.bell === 'BW' ? ' bodyweight' : ` @${it.bell}`;
   return amount + bell;
 }
@@ -855,6 +903,10 @@ export function kbReps(items: DraftItem[]): number {
       if (it.plan.kind === 'flow' && hasBell(s.bell)) {
         const perCycle = (it.plan.parts ?? []).reduce((n, pt) => n + (pt.reps ?? 1), 0);
         total += s.actual * perCycle * (it.plan.perSide ? 2 : 1);
+      }
+      // An EMOM minute: every move in the cycle, times the cycles (one side a minute, so no doubling)
+      if (it.plan.kind === 'emom' && hasBell(s.bell)) {
+        total += s.actual * (it.plan.parts ?? []).reduce((n, pt) => n + (pt.reps ?? 1), 0);
       }
     }
   }
@@ -915,6 +967,15 @@ function learn(before: Learned, items: DraftItem[], pain: boolean): Learned {
           const more = finished && !pain && !heavier && did > asked;
           progress[key] = { step, ready: heavier || more, total: asked, ...(heavier ? { heavier } : more ? { next: did } : {}) };
         }
+        // EMOM (Dec 7): rest under 15 s in two minutes → one cycle fewer a minute next time (3 at least);
+        // every minute done without that → one back up, to the plan's
+        if (it.plan.kind === 'emom') {
+          const short = it.sets.filter((s) => s.done && s.rest !== undefined && s.rest < EMOM_MIN_REST).length;
+          const finished = !it.skipped && planned.length > 0 && planned.every((s) => s.done);
+          const plan = it.plan.planCycles ?? p.target;
+          const next = short >= 2 ? Math.max(EMOM_MIN_CYCLES, p.target - 1) : finished ? Math.min(plan, p.target + 1) : p.target;
+          progress[key] = { step, ready: false, ...(next < plan ? { cycles: next } : {}) };
+        }
       }
 
       // Holds follow the time he held (Nov 9, Nov 23): every planned set done and no joint pain. More time
@@ -937,18 +998,24 @@ function learn(before: Learned, items: DraftItem[], pain: boolean): Learned {
       }
     }
 
-    if (p.move && p.planBell !== null && didAny) {
+    const prefKey = bellPrefKey(it.plan.kind, p.move, it.plan.itemId);
+    if (prefKey && (p.planBell !== null || it.plan.kind === 'emom') && didAny) {
       const lastDone = [...it.sets].reverse().find((s) => s.done);
       const usedBell = lastDone?.bell ?? it.bell;
-      if (usedBell !== null && usedBell !== p.planBell) bellPrefs[p.move] = { bell: usedBell, planBell: p.planBell };
-      else delete bellPrefs[p.move];
+      if (usedBell !== null && usedBell !== p.planBell) bellPrefs[prefKey] = { bell: usedBell, planBell: p.planBell };
+      else delete bellPrefs[prefKey];
     }
   }
 
-  // Joint pain: no offers; the total he was working at stays
+  // Joint pain: no offers; the total he was working at (and an EMOM's cycles) stays
   if (pain)
     for (const [k, e] of Object.entries(progress))
-      progress[k] = { step: e.step, ready: false, ...(e.total !== undefined ? { total: e.total } : {}) };
+      progress[k] = {
+        step: e.step,
+        ready: false,
+        ...(e.total !== undefined ? { total: e.total } : {}),
+        ...(e.cycles !== undefined ? { cycles: e.cycles } : {}),
+      };
   return { progress, bellPrefs, levels };
 }
 

@@ -1,6 +1,6 @@
 import { addRound, adjust, clock, fmtClock, secondsLeft, skipPhase, skipRest, stopTimer, timer, togglePause } from '../lib/timer';
 import type { ComponentChildren } from 'preact';
-import { breathProgress, type TPhase } from '../lib/timer';
+import { breathProgress, type EmomControls, type TPhase } from '../lib/timer';
 import { Icon } from './common';
 
 /** A ring that fills over the whole breathwork, with one marker per breath cycle, evenly spaced;
@@ -51,6 +51,31 @@ export function RestBar() {
         <button class="rest-btn" onClick={skipRest}>Skip</button>
       </div>
     </div>
+  );
+}
+
+/** An EMOM minute in a workout (Dec 7, Block 1: "Minute 3 of 6 · LEFT · 5 cycles", "a one-tap ✓ when the
+ *  minute's cycles are done, or −1 if fewer were done"). What's left of the minute is the rest. */
+function EmomNow({ emom, minute, left }: { emom: EmomControls; minute: number; left: number }) {
+  const now = emom.now(minute);
+  const rest = Math.ceil(left);
+  const logged = now.logged !== undefined;
+  return (
+    <>
+      <div class="emom-now">
+        {now.side && <span class="emom-side">{now.side}</span>}
+        <span>{now.cycles} cycles</span>
+      </div>
+      <div class="emom-btns">
+        <button class={`emom-done ${logged ? 'logged' : ''}`} onClick={() => emom.tick(minute, rest)}>
+          <Icon name="check" size={36} />
+          {logged ? `${now.logged} done · rest` : 'Done'}
+        </button>
+        <button class="emom-less" aria-label="One cycle fewer" onClick={() => emom.less(minute, rest)}>
+          −1
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -110,7 +135,11 @@ export function TimerOverlay() {
           ) : (
             <div class="timer-big">{fmtClock(left)}</div>
           )}
-          {ph.sub && <div class="timer-sub">{ph.sub}</div>}
+          {t.spec.emom && ph.minute !== undefined ? (
+            <EmomNow emom={t.spec.emom} minute={ph.minute} left={left} />
+          ) : (
+            ph.sub && <div class="timer-sub">{ph.sub}</div>
+          )}
           {/* Breathwork shows the ring instead of the total time left (James, Nov 9) */}
           {!isBreath && (
             <div class="timer-meta muted">

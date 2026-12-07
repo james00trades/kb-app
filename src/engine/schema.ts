@@ -130,8 +130,13 @@ export const Item = Override.extend({
   id: z.string(),
   /** reps: straight sets of one move, done as a total. time: a hold or carry. circuit: several moves back
    *  to back, then rest; `sets` = rounds, `reps` = the count for each move. flow: moves chained without
-   *  putting the bell down; `sets` = sets, `reps` = cycles a set (per side when perSide). (Nov 20, 2026) */
-  kind: z.enum(['reps', 'time', 'breath', 'routine', 'circuit', 'flow']),
+   *  putting the bell down; `sets` = sets, `reps` = cycles a set (per side when perSide). (Nov 20, 2026)
+   *  emom: a complex every minute on the minute (Dec 7, James's Block 1); `sets` = minutes, `reps` = cycles
+   *  a minute, one bell; perSide = one side a minute, switching every minute. */
+  kind: z.enum(['reps', 'time', 'breath', 'routine', 'circuit', 'flow', 'emom']),
+  /** EMOM: what each minute is called, taking turns (e.g. "Right leg", "Left leg"). One-sided ones default
+   *  to Right and Left. */
+  sides: z.tuple([z.string(), z.string()]).optional(),
   /** Routine items only: a guided timer that runs this phase routine (e.g. the morning wake-up) first… */
   routine: z.enum(['morning', 'evening']).optional(),
   /** …then these stations. */

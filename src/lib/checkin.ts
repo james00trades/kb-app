@@ -168,6 +168,17 @@ const trained = (s: SessionLog) => s.status === 'done' || s.status === 'partial'
 /** One line per main move: "3×8/side @45 lb". */
 function moveText(it: SessionLog['items'][number]): { name: string; text: string } {
   const p = chosen(it);
+  // EMOM complexes (Dec 7): "EMOM 6 min, 5 cycles a minute planned; did 5, 5, 4, 5, 5, 5; rest 22, 18… s @30 lb"
+  if (it.plan.kind === 'emom') {
+    const parts = (it.plan.parts ?? []).map((pt) => `${pt.name.toLowerCase()}${pt.reps ? ` ×${pt.reps}` : ''}`);
+    const done = it.sets.filter((s) => s.done);
+    const rests = done.filter((s) => s.rest !== undefined).map((s) => s.rest);
+    const bell = hasBell(it.bell) ? ` @${it.bell} lb` : '';
+    const sides = it.plan.sides ? `, ${it.plan.sides.join('/')} by turns` : '';
+    const did = done.length ? `; did ${done.map((s) => s.actual).join(', ')}` : '; not done';
+    const rest = rests.length ? `; rest left ${rests.join(', ')} s` : '';
+    return { name: `${p.name} (${parts.join(' → ')})`, text: `EMOM ${p.sets} min, ${p.target} cycles a minute${sides}${did}${rest}${bell}` };
+  }
   // Circuits and flows (Nov 20): "goblet squat @30, two-hand swing @45 …: 5 rounds of 5"
   if (it.plan.kind === 'circuit' || it.plan.kind === 'flow') {
     const parts = (it.plan.parts ?? []).map((pt) => `${pt.name.toLowerCase()}${pt.reps ? ` ×${pt.reps}` : ''}${hasBell(pt.bell) ? ` @${pt.bell}` : ''}`);

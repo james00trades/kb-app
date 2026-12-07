@@ -32,6 +32,12 @@ export function prescText(item: PlannedItem, p: Prescription, withBell = true): 
   } else if (item.kind === 'flow') {
     // "3 sets × 3 cycles per side · 18 lb"
     s = `${p.sets} set${p.sets === 1 ? '' : 's'} × ${p.target} cycle${p.target === 1 ? '' : 's'}`;
+  } else if (item.kind === 'emom') {
+    // "EMOM 6 min · 5 cycles a minute · switch sides every minute · 30 lb" (Dec 7)
+    s = `EMOM ${p.sets} min · ${p.target} cycle${p.target === 1 ? '' : 's'} a minute`;
+    if (item.sides) s += item.perSide ? ' · switch sides every minute' : ` · ${item.sides.join(', ').toLowerCase()} by turns`;
+    const b = bellText(p.bell);
+    return withBell && b ? `${s} · ${b}` : s;
   } else if (item.kind === 'time') {
     s = p.sets === 1 ? `${p.target} s` : `${p.sets} × ${p.target} s`;
   } else if (p.total !== undefined) {

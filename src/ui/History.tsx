@@ -142,6 +142,9 @@ function SessionDetail({ s, onClose }: { s: SessionLog; onClose: () => void }) {
                       : 'not done'
                     : done.length && it.plan.kind === 'circuit'
                       ? `${done.length} round${done.length === 1 ? '' : 's'} of ${done.map((x) => x.actual).join(', ')} each`
+                      : done.length && it.plan.kind === 'emom'
+                        ? `EMOM ${done.length} min: ${done.map((x) => x.actual).join(', ')} cycles` +
+                          (hasBell(it.bell) ? ` · ${bellText(it.bell)}` : '')
                       : done.length && it.plan.kind === 'flow'
                         ? `${done.length} set${done.length === 1 ? '' : 's'} of ${done.map((x) => x.actual).join(', ')} cycles` +
                           (it.plan.perSide ? ' per side' : '') +

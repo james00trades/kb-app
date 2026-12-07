@@ -84,8 +84,8 @@ describe('data files', () => {
     expect(moveById.get('over-shoulder-toss')!.related).toEqual(['gravedigger']);
     expect(moveById.get('curl-to-goblet-press')!.related).toEqual(['curl-to-press']);
     expect(moveById.get('extended-figure-8-chop')!.prereqs).toEqual(['held-figure-8']);
-    // A pool only: no routine uses them yet
-    const used = JSON.stringify(routines);
+    // A pool only: no routine of Claude's uses them (James's own EMOM block does, Dec 7)
+    const used = JSON.stringify(routines.filter((r) => r.level !== 5));
     for (const id of added) expect(used, id).not.toContain(`"${id}"`);
   });
 

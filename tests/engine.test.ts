@@ -4,7 +4,7 @@ import { Bell, heft, isPair, pairOf, pairsFrom } from '../src/engine/schema';
 import {
   addSet, advance, back, chosen, completeNext, completeSetAt, dropExtra, evenSplit, finishSession, firstRoutine, initialState, isItemComplete, kbReps,
   lastAndBest, markDone, migrateState, moveTime, no35, pickBell, nextRoutine, passDay, PLAN_VERSION, planSession, repsDone, restAfter, restKey, routineAt, setChoice, splitSets, stampTimes,
-  startDraft, startRoutine, timesFor, undoSet, upcoming, withLatestEvening, workOf,
+  startDraft, startRoutine, timesFor, undoSet, upcoming, withLatestEvening, workOf, emomSide, logMinute,
   type DraftItem, type EngineState, type PlannedSession, type SessionDraft,
 } from '../src/engine/engine';
 
@@ -121,8 +121,10 @@ describe('rotation pointer', () => {
 
 describe('levels and routines (James, Nov 20)', () => {
   it('four levels, each with several 4-week routines; Level 1 starts with Foundations', () => {
-    expect(plan.levels.map((l) => [l.n, l.name])).toEqual([[1, 'Beginner'], [2, 'Intermediate'], [3, 'Intermediate+'], [4, 'Advanced']]);
-    for (const l of plan.levels) {
+    expect(plan.levels.map((l) => [l.n, l.name])).toEqual([[1, 'Beginner'], [2, 'Intermediate'], [3, 'Intermediate+'], [4, 'Advanced'], [5, 'EMOM']]);
+    // Level 5 is James's own EMOM blocks (Dec 7): 2 weeks each
+    expect(data.routines.filter((r) => r.level === 5).map((r) => [r.id, r.weeks])).toEqual([['emom-block-1', [1, 2]]]);
+    for (const l of plan.levels.filter((x) => x.n <= 4)) {
       const rs = data.routines.filter((r) => r.level === l.n);
       expect(rs.length, `level ${l.n}`).toBeGreaterThanOrEqual(3);
       for (const r of rs) expect(r.weeks).toEqual([1, 4]);
@@ -230,7 +232,9 @@ describe('levels and routines (James, Nov 20)', () => {
         }
       }
     }
-    for (const { routine, s } of everyDay()) for (const i of s.items) expect(i.stay.sets, `${routine} ${i.itemId}`).toBeLessThanOrEqual(5);
+    // An EMOM's "sets" are its minutes (Dec 7), not sets
+    for (const { routine, s } of everyDay())
+      for (const i of s.items) if (i.kind !== 'emom') expect(i.stay.sets, `${routine} ${i.itemId}`).toBeLessThanOrEqual(5);
   });
 });
 
@@ -1018,5 +1022,51 @@ describe('counted vs timed (James, Nov 19: "Anything that requires me to move in
   it('old timed records (most seconds held) never become a rep count', () => {
     const st = { ...at(2, 'C'), levels: { [key('arm-bar-reps')]: { amount: 40, bell: 18 as const, sets: 2 }, [key('arm-bar')]: { amount: 40, bell: 18 as const, sets: 2 } } };
     expect(item(planSession(data, st), 'c-arm-bar')!.stay.total).toBe(10);
+  });
+});
+
+describe('EMOM complexes (James, Dec 7: Block 1)', () => {
+  const BLOCK = 'emom-block-1';
+
+  it('3 complexes a day, 6 minutes of 5 cycles, no bell until he picks one; sides take turns', () => {
+    for (const day of ['A', 'B', 'C'] as const) {
+      const main = planSession(data, at(1, day, initialState(), BLOCK)).items.filter((i) => i.section === 'main');
+      expect(main.map((i) => i.kind), day).toEqual(['emom', 'emom', 'emom']);
+      for (const i of main) expect([i.stay.sets, i.stay.target, i.stay.bell], i.itemId).toEqual([6, 5, null]);
+    }
+    const a = planSession(data, at(1, 'A', initialState(), BLOCK));
+    const a1 = item(a, 'a1-swing-clean')!;
+    expect([0, 1, 2].map((k) => emomSide(a1, k))).toEqual(['Right arm', 'Left arm', 'Right arm']);
+    expect(item(a, 'a2-suitcase-row')!.sides).toEqual(['Right', 'Left']);
+    expect(item(planSession(data, at(1, 'B', initialState(), BLOCK)), 'b2-pushup-gorilla')!.sides).toBeUndefined();
+    // 2 weeks, then it starts again
+    expect(routineAt(data, { id: BLOCK, start: 0 }, 2)).toMatchObject({ week: 1 });
+  });
+
+  it('his first bell sticks; rest under 15 s twice → one cycle fewer, then back up; never below 3', () => {
+    const minutes = (rests: number[]) =>
+      withItem('a1-swing-clean', (it) => {
+        let x = pickBell(it, 30);
+        rests.forEach((r, k) => (x = logMinute(x, k, x.sets[k].target, r)));
+        return x;
+      });
+    const a1 = (st: EngineState) => item(planSession(data, at(1, 'A', st)), 'a1-swing-clean')!.stay;
+    const r1 = runSession(at(1, 'A', initialState(), BLOCK), false, minutes([20, 12, 30, 10, 25, 25]));
+    expect([a1(r1.state).target, a1(r1.state).bell, a1(r1.state).fromLast]).toEqual([4, 30, true]);
+    // Only one short rest: stays
+    expect(a1(runSession(at(1, 'A', r1.state), false, minutes([20, 12, 30, 30, 25, 25])).state).target).toBe(5);
+    let s = r1.state;
+    for (let n = 0; n < 4; n++) s = runSession(at(1, 'A', s), false, minutes([5, 5, 5, 5, 5, 5])).state;
+    expect(a1(s).target).toBe(3);
+  });
+
+  it('a minute logs its cycles and the rest left; −1 is one fewer; reps count each move in a cycle', () => {
+    let x = pickBell(draftItem('b2-pushup-gorilla', 1, 'B', 'emom-block-1'), 30);
+    x = logMinute(x, 0, 5, 20);
+    x = logMinute(x, 1, 4, 18);
+    expect(x.sets.slice(0, 3).map((s) => [s.done, s.actual, s.rest])).toEqual([[true, 5, 20], [true, 4, 18], [false, 5, undefined]]);
+    expect(isItemComplete(x)).toBe(false);
+    expect(kbReps([x])).toBe(9 * 3); // 1 push-up + 2 gorilla swings a cycle
+    expect(workOf(x)).toBe('EMOM 6 min × 5 cycles @30');
   });
 });

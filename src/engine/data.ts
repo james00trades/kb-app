@@ -59,9 +59,18 @@ export function crossCheck(plan: PlanFile, movements: Movement[]): string[] {
         if (!item.routine && !item.stations?.length) problems.push(`${where} ${item.id}: routine has no stations`);
         for (const s of item.stations ?? []) if (s.move && !ids.has(s.move)) problems.push(`${where} ${item.id}: unknown station move ${s.move}`);
       }
-      if ((item.kind === 'reps' || item.kind === 'circuit' || item.kind === 'flow') && item.reps === undefined)
+      if ((item.kind === 'reps' || item.kind === 'circuit' || item.kind === 'flow' || item.kind === 'emom') && item.reps === undefined)
         problems.push(`${where} ${item.id}: reps missing`);
-      if (item.kind === 'reps' || item.kind === 'circuit' || item.kind === 'flow') {
+      if (item.kind === 'emom') {
+        if (!item.sets) problems.push(`${where} ${item.id}: an EMOM needs its minutes (sets)`);
+        if (!item.label) problems.push(`${where} ${item.id}: an EMOM needs a label`);
+        if (!item.parts?.length) problems.push(`${where} ${item.id}: an EMOM has no moves`);
+        for (const pt of item.parts ?? []) {
+          if (!ids.has(pt.move)) problems.push(`${where} ${item.id}: unknown move ${pt.move}`);
+          if (pt.bell !== undefined) problems.push(`${where} ${item.id}: an EMOM uses one bell (the item's)`);
+        }
+      }
+      if (item.kind === 'reps' || item.kind === 'circuit' || item.kind === 'flow' || item.kind === 'emom') {
         const partReps = [item.parts, ...Object.values(item.byWeek ?? {}).map((o) => o.parts)].flatMap((ps) => (ps ?? []).map((pt) => pt.reps));
         const reps = [item.reps, ...Object.values(item.byWeek ?? {}).map((o) => o.reps), ...(item.ladder ?? []).map((s) => s.reps), ...partReps];
         const most = Math.max(0, ...reps.flat().filter((n): n is number => typeof n === 'number'));
