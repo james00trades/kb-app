@@ -1882,8 +1882,7 @@
               "sets": 6,
               "reps": 5,
               "parts": [{"move": "around-the-world"}, {"move": "goblet-squat"}],
-              "sides": ["Clockwise", "Counterclockwise"],
-              "notes": "The loop ends with the bell caught at the chest, ready to squat. One squat per loop. Change the loop's direction each minute."
+              "notes": "The loop ends with the bell caught at the chest, ready to squat. One squat per loop, then send the next loop the opposite way: the direction changes every rep."
             }
           ]
         },
