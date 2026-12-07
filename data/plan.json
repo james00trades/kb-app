@@ -1857,13 +1857,13 @@
             {
               "id": "a1-swing-clean",
               "kind": "emom",
-              "label": "Swing → clean → rack hold",
+              "label": "Swing → clean → press",
               "sets": 6,
               "reps": 5,
-              "parts": [{"move": "two-hand-swing"}, {"move": "clean"}, {"move": "rack-hold"}],
+              "parts": [{"move": "two-hand-swing"}, {"move": "clean"}, {"move": "single-arm-press"}],
               "perSide": true,
               "sides": ["Right arm", "Left arm"],
-              "notes": "Two-hand swing, then clean with one arm and hold the rack 3 s (in place of the press for now). The swing's momentum carries into the clean. One arm a minute."
+              "notes": "Two-hand swing, then clean with one arm and press from the rack. The swing's momentum carries into the clean. One arm a minute."
             },
             {
               "id": "a2-suitcase-row",
@@ -1894,12 +1894,12 @@
             {
               "id": "b1-gravedigger",
               "kind": "emom",
-              "label": "Gravedigger → goblet hold",
+              "label": "Gravedigger → halo",
               "sets": 6,
               "reps": 5,
-              "parts": [{"move": "gravedigger"}],
+              "parts": [{"move": "gravedigger"}, {"move": "halo"}],
               "perSide": true,
-              "notes": "For now, stop the gravedigger at chest height and hold the bell at your chest (goblet), no halo. 5 from the same side, then the other side the next minute."
+              "notes": "Two hands. The gravedigger ends with the bell over the shoulder, where the halo starts; finish the halo at the chest, then lower to the opposite hip for the next one. 5 over the same shoulder, each with a halo; switch shoulders each minute."
             },
             {
               "id": "b2-pushup-gorilla",
@@ -1955,7 +1955,7 @@
               "sets": 6,
               "reps": 5,
               "parts": [{"move": "floor-press"}, {"move": "pullover"}, {"move": "glute-bridge"}],
-              "notes": "Lying on the floor: press to lockout over the chest, pullover from there back to the chest, then the bell on the hips for a bridge. Keep the pullover short and light."
+              "notes": "Lying on the floor: press to lockout over the chest, pullover from there back to the chest, then the bell on the hips for a bridge."
             }
           ]
         },
