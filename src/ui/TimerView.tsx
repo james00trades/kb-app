@@ -69,7 +69,7 @@ function EmomNow({ emom, minute, left }: { emom: EmomControls; minute: number; l
       <div class="emom-btns">
         <button class={`emom-done ${logged ? 'logged' : ''}`} onClick={() => emom.tick(minute, rest)}>
           <Icon name="check" size={36} />
-          {logged ? `${now.logged} done · rest` : 'Done'}
+          {logged ? `${now.logged} cycles done` : 'Done'}
         </button>
         <button class="emom-less" aria-label="One cycle fewer" onClick={() => emom.less(minute, rest)}>
           −1
