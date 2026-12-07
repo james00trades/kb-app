@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  addSet, canAddSet, chosen, completeNext, dropExtra, emomSide, isItemComplete, logMinute, pickBell, isTimedMove, lastAndBest, moveTime, repsDone,
+  EMOM_REST, addSet, canAddSet, chosen, completeNext, dropExtra, emomSide, isItemComplete, logMinute, pickBell, isTimedMove, lastAndBest, moveTime, repsDone,
   restAfter, restKey, setChoice, stampTimes, timesFor, undoSet as undoSetAt, workOf, type DraftItem, type SessionDraft,
 } from '../engine/engine';
 import { COUNT_GOAL, bellsIn, hasBell, isPair, pairsFrom, type Bell } from '../engine/schema';
@@ -158,6 +158,13 @@ export function Workout() {
         const m = spec.phases[index]?.minute;
         const s = m === undefined ? undefined : minute(m);
         if (m !== undefined && s && !s.done) void logEmom(i, m, s.target);
+      },
+      // A 1 min rest before the next complex (James, Dec 7)
+      then: () => {
+        const after = draft.value;
+        if (!after || !isItemComplete(after.items[i])) return null;
+        const n = nextIncomplete(after, i);
+        return n >= 0 && after.items[n].plan.kind === 'emom' ? restSpec(EMOM_REST) : null;
       },
       onDone: () => {
         const after = draft.value;

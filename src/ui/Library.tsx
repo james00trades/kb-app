@@ -8,8 +8,8 @@ import { Icon, Sheet, fmtDay, fmtTime } from './common';
 const LEVEL_NAMES: Record<Level, string> = { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' };
 const LEVEL_WHEN: Record<Level, string> = { beginner: 'Month 1', intermediate: 'Months 2–3', advanced: 'Month 4 on' };
 const PATTERNS: Pattern[] = ['hinge', 'squat', 'lunge', 'push', 'pull', 'carry', 'rotation', 'mobility', 'compound'];
-/** Name plus badge words, so "best guess" or "shoulder" in the search lists those moves. */
-const searchText = (m: Movement) => [m.name, m.shoulder && 'shoulder hold', m.guess && 'best guess'].filter(Boolean).join(' ').toLowerCase();
+/** Name plus badge words, so "best guess" in the search lists those moves. */
+const searchText = (m: Movement) => [m.name, m.guess && 'best guess'].filter(Boolean).join(' ').toLowerCase();
 
 export function Library() {
   const [q, setQ] = useState('');
@@ -77,7 +77,6 @@ export function Library() {
                       <span class={open ? '' : 'muted'}>{m.name}</span>
                       <span class="muted small">
                         Tier {m.tier} · {m.pattern}
-                        {m.shoulder && <span class="tag hold">Shoulder hold</span>}
                         {m.guess && <span class="tag guess">Best guess</span>}
                       </span>
                     </span>
@@ -108,11 +107,6 @@ export function MoveSheet() {
         {LEVEL_NAMES[m.level]} · Tier {m.tier} · {m.pattern} · {open ? 'Unlocked' : 'Locked'}
         {m.startBell ? ` · Start with the ${m.startBell} lb` : ''}
       </div>
-      {m.shoulder && (
-        <div class="note warn">
-          <b>Shoulder hold.</b> Hard on the shoulders. With a shoulder that's sore or unsteady, use the good arm only, or skip it, until it's been checked.
-        </div>
-      )}
       {m.guess && (
         <div class="note">
           <b>Best guess.</b> The path and cues were read from the video frames. Check them against the video and say what's off.

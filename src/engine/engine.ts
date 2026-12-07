@@ -785,6 +785,8 @@ export function completeSetAt(it: DraftItem, k: number): DraftItem {
 export const EMOM_MIN_REST = 15;
 /** Cycles a minute never drop below this (Block 1: "drop that complex to 4 cycles/min (or 3)"). */
 export const EMOM_MIN_CYCLES = 3;
+/** Rest after a complex's last minute, before the next complex (James, Dec 7: "1 min"). */
+export const EMOM_REST = 60;
 
 /** What minute k (from 0) is called: the item's sides taking turns, starting with the first. */
 export const emomSide = (plan: Pick<PlannedItem, 'sides'>, k: number): string | undefined => plan.sides?.[k % 2];

@@ -2239,7 +2239,7 @@ p {
   align-items: flex-start;
   gap: 4px;
 }
-/* Small labels on library rows: "Shoulder hold", "Best guess" */
+/* Small labels on library rows: "Best guess" */
 .tag {
   display: inline-block;
   margin-left: 8px;
@@ -2248,10 +2248,6 @@ p {
   font-size: 12px;
   font-weight: 650;
   vertical-align: 1px;
-}
-.tag.hold {
-  background: var(--warn);
-  color: #1b0b0b;
 }
 .tag.guess {
   border: 1px solid var(--accent);

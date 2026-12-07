@@ -44,9 +44,6 @@ describe('data files', () => {
       'over-shoulder-pull', 'supported-row'];
     expect(movements).toHaveLength(126); // 107 + standing push-out, couch stretch (Nov 14), lying spinal twist (Nov 16), 10 on Nov 23, 6 on Nov 24
     for (const id of added) expect(moveById.get(id)?.cues?.length, id).toBeGreaterThan(0);
-    // Shoulder hold: the ⚠ moves from his notes
-    expect(added.filter((id) => moveById.get(id)!.shoulder).sort()).toEqual(
-      ['curl-to-press', 'curl-to-pullover', 'front-to-back-raise', 'over-shoulder-pull', 'pullover-to-side-pull', 'side-to-front-raise']);
     // Best guesses: the medium-confidence moves, so he can find and check them (more joined on Nov 20: the
     // cues written for moves the new routines use)
     expect(movements.filter((m) => m.guess).map((m) => m.id)).toEqual(expect.arrayContaining(
@@ -70,11 +67,8 @@ describe('data files', () => {
       expect(m.unlocked, id).toBe(false);
       expect(m.guess, id).toBeUndefined(); // high confidence or confirmed by James
     }
-    // Shoulder hold: the ⚠ moves from his notes, each with its swap as the last cue
-    const held = added.filter((id) => moveById.get(id)!.shoulder);
-    expect(held.sort()).toEqual(['clean-to-halo', 'curl-to-goblet-press', 'extended-figure-8-chop', 'over-shoulder-toss',
-      'rotation-pullover', 'side-toss-to-rotational-snatch']);
-    for (const id of held) expect(moveById.get(id)!.cues!.at(-1), id).toMatch(/^Shoulder hold: /);
+    // No shoulder-hold labels or swap tips (James, Dec 7: "doing away with that")
+    for (const m of loadData().movements) expect(m.cues?.join(' ') ?? '', m.id).not.toMatch(/Shoulder hold/);
     // Same start-bell rule as Nov 10: the 30 (was 35) for the leg-driven ones, 18 lb for the rest
     expect(added.filter((id) => moveById.get(id)!.startBell === 30).sort()).toEqual(['gorilla-swing', 'over-shoulder-toss']);
     expect(added.filter((id) => moveById.get(id)!.startBell === 18)).toHaveLength(8);
