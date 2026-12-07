@@ -10,6 +10,15 @@ import { Icon, Sheet, Stepper, bellShort, bellText, fmtSeconds, fmtTime, prescTe
 
 export const SECTION_TITLES = { warmup: 'Warm-up', main: 'Main work', cooldown: 'Breathwork' } as const;
 
+/** A workout started by mistake: throw it away so Today shows Start again (clock back to 0). */
+export function startOver() {
+  if (!confirm('Start over? The clock goes back to 0 and any ticked sets are cleared.')) return;
+  if (timer.value) stopTimer();
+  workoutOpen.value = false;
+  void discardWorkout();
+  window.scrollTo(0, 0);
+}
+
 const nextIncomplete = (d: SessionDraft, from: number): number => {
   for (let k = 1; k <= d.items.length; k++) {
     const i = (from + k) % d.items.length;
@@ -212,6 +221,9 @@ export function Workout() {
 
       <button class={`big-btn ${allDone ? 'primary' : ''}`} onClick={() => setFinishing(true)}>
         {allDone ? 'Finish workout' : `Finish early (${doneCount} of ${d.items.length} moves done)`}
+      </button>
+      <button class="link-btn danger" onClick={startOver}>
+        Start over
       </button>
 
       {finishing && <FinishSheet onClose={() => setFinishing(false)} />}

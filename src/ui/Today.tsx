@@ -9,7 +9,7 @@ import {
 import { intervalSpec, startTimer } from '../lib/timer';
 import { BodyCheckIn } from './Body';
 import { Icon, fmtSeconds } from './common';
-import { Workout } from './Workout';
+import { Workout, startOver } from './Workout';
 
 /** The Workout tab: the next 7 days → one day's three parts → the workout itself. */
 export function Today() {
@@ -456,6 +456,9 @@ function WorkoutPart({ n, day, live, fix }: { n: number; day: DayPlan; live: boo
             In progress · started {Math.max(1, Math.round((Date.now() - d.startedAt) / 60000))} min ago ·{' '}
             {d.items.filter(isItemComplete).length} of {d.items.length} moves done
           </div>
+          <button class="link-btn danger" onClick={startOver}>
+            Start over
+          </button>
         </>
       )}
       {fix && !log && (
