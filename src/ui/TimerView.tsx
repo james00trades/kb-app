@@ -54,12 +54,13 @@ export function RestBar() {
   );
 }
 
-/** An EMOM minute in a workout (Dec 7, Block 1: "Minute 3 of 6 · LEFT · 5 cycles", "a one-tap ✓ when the
- *  minute's cycles are done, or −1 if fewer were done"). What's left of the minute is the rest. */
+/** An EMOM minute in a workout (Dec 7, Block 1: "Minute 3 of 6 · LEFT · 5 cycles"). Each tap on Done is one
+ *  cycle ("each time I hit done, that's one cycle done"), counted "2 of 5"; −1 takes one back. The minute
+ *  is logged at its last cycle, and what's left of it is the rest. */
 function EmomNow({ emom, minute, left }: { emom: EmomControls; minute: number; left: number }) {
   const now = emom.now(minute);
   const rest = Math.ceil(left);
-  const logged = now.logged !== undefined;
+  const full = now.done >= now.cycles;
   return (
     <>
       <div class="emom-now">
@@ -67,11 +68,11 @@ function EmomNow({ emom, minute, left }: { emom: EmomControls; minute: number; l
         <span>{now.cycles} cycles</span>
       </div>
       <div class="emom-btns">
-        <button class={`emom-done ${logged ? 'logged' : ''}`} onClick={() => emom.tick(minute, rest)}>
+        <button class={`emom-done ${full ? 'logged' : ''}`} onClick={() => emom.tick(minute, rest)}>
           <Icon name="check" size={36} />
-          {logged ? `${now.logged} cycles done` : 'Done'}
+          {now.done} of {now.cycles}{full ? ' · rest' : ''}
         </button>
-        <button class="emom-less" aria-label="One cycle fewer" onClick={() => emom.less(minute, rest)}>
+        <button class="emom-less" aria-label="Take back one cycle" onClick={() => emom.less(minute)}>
           −1
         </button>
       </div>

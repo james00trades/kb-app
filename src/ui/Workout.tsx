@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   EMOM_REST, addSet, canAddSet, chosen, completeNext, dropExtra, emomSide, isItemComplete, logMinute, pickBell, isTimedMove, lastAndBest, moveTime, repsDone,
@@ -128,7 +129,7 @@ export function Workout() {
     patchItem(i, (x) => stampTimes(logMinute(x, m, cycles, rest), Date.now()));
 
   /** Run item i's EMOM from its first minute not done (Dec 7, Block 1): a minute timer with 3-2-1 beeps,
-   *  ✓ or −1 for each minute; a minute left untapped is logged as planned when it ends. */
+   *  Done for each cycle, −1 to take one back; a minute left untapped is logged as planned when it ends. */
   const startEmom = (i: number) => {
     const x = draft.value?.items[i];
     const first = x ? x.sets.findIndex((s) => !s.done) : -1;
@@ -136,28 +137,37 @@ export function Workout() {
     const p = chosen(x);
     const spec = emomWorkSpec(p.name, x.sets.length, first, (k) => emomSide(x.plan, k), (k) => x.sets[k].target);
     const minute = (m: number) => draft.value?.items[i]?.sets[m];
+    // Cycles tapped, by minute (James, Dec 7: "each time I hit done, that's one cycle done")
+    const taps = signal<number[]>(x.sets.map((s) => (s.done ? s.actual : 0)));
+    const setTaps = (m: number, n: number) => (taps.value = taps.value.map((t, j) => (j === m ? n : t)));
     startTimer({
       ...spec,
       autoClose: true,
       emom: {
-        now: (m) => {
-          const s = minute(m);
-          return { side: emomSide(x.plan, m), cycles: s?.target ?? p.target, ...(s?.done ? { logged: s.actual } : {}) };
-        },
-        // ✓ logs the minute's cycles (again, after a −1); the rest is from the first tap
+        now: (m) => ({ side: emomSide(x.plan, m), cycles: minute(m)?.target ?? p.target, done: taps.value[m] ?? 0 }),
+        // One cycle; the last one logs the minute, with what's left of it as the rest
         tick: (m, rest) => {
           const s = minute(m);
-          if (s) void logEmom(i, m, s.target, s.done ? s.rest : rest);
+          const n = (taps.value[m] ?? 0) + 1;
+          if (!s || n > s.target) return;
+          setTaps(m, n);
+          if (n === s.target) void logEmom(i, m, n, rest);
         },
-        less: (m, rest) => {
+        less: (m) => {
           const s = minute(m);
-          if (s) void logEmom(i, m, (s.done ? s.actual : s.target) - 1, s.done ? s.rest : rest);
+          const n = (taps.value[m] ?? 0) - 1;
+          if (!s || n < 0) return;
+          setTaps(m, n);
+          if (s.done) void logEmom(i, m, n, 0);
         },
       },
+      // A minute that ends short is logged as tapped, with no rest; one never tapped, as planned
       onPhaseEnd: (index) => {
         const m = spec.phases[index]?.minute;
         const s = m === undefined ? undefined : minute(m);
-        if (m !== undefined && s && !s.done) void logEmom(i, m, s.target);
+        if (m === undefined || !s || s.done) return;
+        const n = taps.value[m] ?? 0;
+        void logEmom(i, m, n || s.target, n ? 0 : undefined);
       },
       // A 1 min rest before the next complex (James, Dec 7)
       then: () => {

@@ -20,9 +20,12 @@ export interface TPhase {
 
 /** EMOM in a workout (Dec 7): what a minute asks for, and its ✓ / −1 buttons. `rest` = seconds left. */
 export interface EmomControls {
-  now: (minute: number) => { side?: string; cycles: number; logged?: number };
+  /** `done` = cycles tapped so far this minute. */
+  now: (minute: number) => { side?: string; cycles: number; done: number };
+  /** One cycle done; `rest` = seconds left in the minute. */
   tick: (minute: number, rest: number) => void;
-  less: (minute: number, rest: number) => void;
+  /** Take back one cycle. */
+  less: (minute: number) => void;
 }
 
 export type TimerMode = 'rest' | 'hold' | 'interval' | 'emom' | 'amrap' | 'breath';
